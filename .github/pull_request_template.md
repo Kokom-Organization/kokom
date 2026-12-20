@@ -1,6 +1,6 @@
 ## Task
 
-<!-- Task ID and issue, for example M1-SH-01, Closes #1 -->
+- [m1] I added monorepo skeleton and docs
 
 ## What changed
 
