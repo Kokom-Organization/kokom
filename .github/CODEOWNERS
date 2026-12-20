@@ -1,0 +1,12 @@
+/services/identity/ @m1user
+/services/location/ @m1user
+/packages/auth-verify/ @m1user
+/packages/rules/ @m1user
+/services/group/ @m2user
+/services/event/ @m2user
+/packages/grpc/ @m2user
+/services/expense/ @m3user
+/services/call/ @m3user
+/gateway/ @m3user
+/packages/common/ @m3user
+/packages/testing/ @m3user
