@@ -1,26 +1,38 @@
-import type { ErrorRequestHandler, RequestHandler } from "express";
-import { randomUUID } from "node:crypto";
+import type { ErrorRequestHandler, RequestHandler } from 'express';
+import { randomUUID } from 'node:crypto';
 
 export class ValidationError extends Error {}
 
 export class HttpError extends Error {
   status: number;
   code: string;
-  constructor(
-    status: number,
-    code: string,
-    message: string,
-  ) {
+  constructor(status: number, code: string, message: string) {
     super(message);
     this.status = status;
     this.code = code;
   }
 }
 
-export const identifyRequest: RequestHandler = (_request, response, next) => {
+export const identifyRequest: RequestHandler = (request, response, next) => {
   const requestId = randomUUID();
   response.locals.requestId = requestId;
-  response.setHeader("X-Request-Id", requestId);
+  response.setHeader('X-Request-Id', requestId);
+  if (process.env.NODE_ENV !== 'test') {
+    const started = Date.now();
+    response.once('finish', () =>
+      console.log(
+        JSON.stringify({
+          level: 'info',
+          service: 'expense',
+          requestId,
+          method: request.method,
+          path: request.path,
+          status: response.statusCode,
+          durationMs: Date.now() - started,
+        }),
+      ),
+    );
+  }
   next();
 };
 
@@ -35,16 +47,20 @@ export const handleError: ErrorRequestHandler = (error: unknown, _request, respo
     });
     return;
   }
-  const parserError = error instanceof Error && "type" in error
-    ? error.type
-    : undefined;
-  const invalid = error instanceof ValidationError ||
-    parserError === "entity.parse.failed" || parserError === "entity.too.large";
+  const parserError = error instanceof Error && 'type' in error ? error.type : undefined;
+  const invalid =
+    error instanceof ValidationError ||
+    parserError === 'entity.parse.failed' ||
+    parserError === 'entity.too.large';
   response.status(invalid ? 400 : 500).json({
     error: {
-      code: invalid ? "VALIDATION_FAILED" : "INTERNAL",
-      message: error instanceof ValidationError ? error.message :
-        invalid ? "Request body is invalid or too large" : "An internal error occurred",
+      code: invalid ? 'VALIDATION_FAILED' : 'INTERNAL',
+      message:
+        error instanceof ValidationError
+          ? error.message
+          : invalid
+            ? 'Request body is invalid or too large'
+            : 'An internal error occurred',
       requestId: response.locals.requestId,
     },
   });

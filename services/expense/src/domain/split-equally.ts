@@ -12,15 +12,15 @@ export function splitEqually(
   participantIds: readonly string[],
 ): ExpenseShare[] {
   if (!Number.isSafeInteger(totalCents) || totalCents <= 0) {
-    throw new Error("Total must be a positive safe integer in cents");
+    throw new Error('Total must be a positive safe integer in cents');
   }
 
   if (
     participantIds.length === 0 ||
-    participantIds.some((id) => typeof id !== "string" || id.trim() === "") ||
+    participantIds.some((id) => typeof id !== 'string' || id.trim() === '') ||
     new Set(participantIds).size !== participantIds.length
   ) {
-    throw new Error("Participants must contain unique, nonempty user IDs");
+    throw new Error('Participants must contain unique, nonempty user IDs');
   }
 
   const userIds = [...participantIds].sort();

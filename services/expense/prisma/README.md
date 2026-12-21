@@ -16,4 +16,4 @@ db:validate checks the model definition. db:generate creates the Prisma database
 
 Use db:migrate for future development migrations, with a local development database and the required shadow-database permissions. Review generated SQL before deployment.
 
-This initial migration implements the PDF's four-table baseline. Settlement idempotency storage and persistence of original percentage inputs remain follow-up changes. PostgreSQL timestamps use timezone-aware columns. Prisma updates updated_at on writes, while raw SQL writers must maintain it themselves.
+The first migration implements the PDF's four-table baseline. A second migration adds settlement idempotency fields and a notification outbox. Persistence of original percentage inputs remains a follow-up change. PostgreSQL timestamps use timezone-aware columns. Prisma updates updated_at on writes, while raw SQL writers must maintain it themselves.

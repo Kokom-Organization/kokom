@@ -7,13 +7,17 @@
     "node": ">=24"
   },
   "scripts": {
+    "smoke": "node scripts/smoke.mjs",
+    "fakes": "node scripts/fakes.ts",
+    "db:seed": "node scripts/seed.ts",
     "test:db": "node --test test/integration/*.test.mjs",
     "db:validate": "prisma validate",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
-    "dev": "node --watch src/server.ts",
-    "start": "node src/server.ts",
+    "dev": "node --env-file-if-exists=.env --watch src/server.ts",
+    "start": "node --env-file-if-exists=.env src/server.ts",
+    "build": "prisma generate && tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.mjs"
   },
@@ -24,7 +28,12 @@
     "typescript": "5.6.3"
   },
   "dependencies": {
+    "@grpc/grpc-js": "^1.14.7",
+    "@grpc/proto-loader": "^0.8.1",
     "@prisma/client": "6.19.0",
-    "express": "5"
+    "express": "5",
+    "grpc-health-check": "^2.1.0",
+    "jose": "^6.3.1",
+    "redis": "^6.4.0"
   }
 }

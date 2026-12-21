@@ -1,0 +1,16 @@
+// Consumer snapshot copied from Kokom v0.3 sections 7.
+// Replace with the owners' shared proto files when they are merged.
+syntax = "proto3";
+package kokom.group.v1;
+service GroupService {
+  rpc IsMember (MemberRequest) returns (MemberResponse);
+  rpc ListMembers (ListMembersRequest) returns (ListMembersResponse);
+  rpc NotifyMembers (NotifyRequest) returns (NotifyResponse);
+}
+message MemberRequest { string group_id = 1; string user_id = 2; }
+message MemberResponse { bool is_member = 1; string role = 2; }
+message ListMembersRequest { string group_id = 1; }
+message Member { string user_id = 1; string role = 2; }
+message ListMembersResponse { repeated Member members = 1; }
+message NotifyRequest { string group_id = 1; string title = 2; string body = 3; repeated string exclude_user_ids = 4; }
+message NotifyResponse { int32 notified = 1; }

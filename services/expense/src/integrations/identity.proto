@@ -1,0 +1,7 @@
+syntax = "proto3";
+package kokom.identity.v1;
+service IdentityService {
+  rpc GetEffectiveRules (GetRulesRequest) returns (RulesResponse);
+}
+message GetRulesRequest { string user_id = 1; }
+message RulesResponse { map<string, string> values = 1; }

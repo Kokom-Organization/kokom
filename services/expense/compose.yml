@@ -1,0 +1,64 @@
+# Development-only independent Expense stack.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: expense
+      POSTGRES_PASSWORD: local_expense_only
+      POSTGRES_DB: expense
+    volumes:
+      - expense_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U expense -d expense']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  valkey:
+    image: valkey/valkey:8-alpine
+  fakes:
+    image: kokom-expense:local
+    build:
+      context: ../..
+      dockerfile: services/expense/Dockerfile
+    command: ['node', 'scripts/fakes.ts']
+    environment:
+      FAKE_BIND_HOST: 0.0.0.0
+    ports:
+      - '127.0.0.1:14001:4001'
+  migrate:
+    image: kokom-expense:local
+    build:
+      context: ../..
+      dockerfile: services/expense/Dockerfile
+    command: ['node_modules/.bin/prisma', 'migrate', 'deploy']
+    environment:
+      DATABASE_URL: postgresql://expense:local_expense_only@postgres:5432/expense?schema=expense
+    depends_on:
+      postgres:
+        condition: service_healthy
+  expense:
+    image: kokom-expense:local
+    build:
+      context: ../..
+      dockerfile: services/expense/Dockerfile
+    ports:
+      - '127.0.0.1:4005:4005'
+      - '127.0.0.1:5005:5005'
+    environment:
+      NODE_ENV: development
+      AUTH_ALLOW_TEST_KEY: 'true'
+      GRPC_TLS_ENABLED: 'false'
+      DATABASE_URL: postgresql://expense:local_expense_only@postgres:5432/expense?schema=expense
+      VALKEY_URL: redis://valkey:6379
+      IDENTITY_JWKS_URL: http://fakes:4001/.well-known/jwks.json
+      IDENTITY_GRPC_ADDR: fakes:5001
+      GROUP_GRPC_ADDR: fakes:5003
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      fakes:
+        condition: service_started
+      valkey:
+        condition: service_started
+volumes:
+  expense_data:

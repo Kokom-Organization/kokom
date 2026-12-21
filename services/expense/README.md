@@ -1,5 +1,29 @@
 # Expense service learning milestones
 
+Independent improvements include persisted public-key caching, session-authorized notification retries and minimum-transfer suggestions for up to 20 nonzero balances. Notification migration 202612210003 must be applied before starting the updated server. See REVIEW.md for the remaining service-authentication and shared-contract gaps.
+
+## Run the working development service
+
+From the repository root, run docker compose -p kokom-expense-dev -f services/expense/compose.yml up --build -d. This creates independent development PostgreSQL, Valkey, fake Identity/Group services, runs migrations and starts Expense. Use docker compose -p kokom-expense-dev -f services/expense/compose.yml logs fakes to read the development tokens. Restarting fakes changes their signing key, so obtain new tokens after a restart.
+
+Open http://localhost:4005/health. Use the Alice or Bob bearer token from the fake service logs for API requests. The fixed group ID is 00000000-0000-4000-8000-000000000010. Alice is 00000000-0000-4000-8000-000000000001 and Bob is 00000000-0000-4000-8000-000000000002.
+
+POST /api/groups/00000000-0000-4000-8000-000000000010/expenses accepts this JSON.
+
+```json
+{
+  "paidBy": "00000000-0000-4000-8000-000000000001",
+  "description": "Dinner",
+  "totalCents": 10000,
+  "splitMode": "EQUAL",
+  "participantIds": ["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"]
+}
+```
+
+The service-local API contract is openapi.json. Read REVIEW.md for the request journey and remaining integration limitations. Stop the development stack with docker compose -p kokom-expense-dev -f services/expense/compose.yml down. This keeps its database volume.
+
+For local Node development, configure .env from .env.example, run db:generate and db:deploy, start pnpm --filter @kokom/expense fakes in another terminal, and set AUTH_ALLOW_TEST_KEY=true for that local setup. Then run pnpm --filter @kokom/expense dev.
+
 Install workspace dependencies with pnpm 9.15.0, then run tests from the repository root.
 
 ```powershell

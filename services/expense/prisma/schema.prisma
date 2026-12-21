@@ -49,6 +49,8 @@ model ExpenseRevision {
 }
 
 model Settlement {
+  idempotencyKey String? @map("idempotency_key")
+  fingerprint String?
   id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   groupId     String   @map("group_id")
   fromUser    String   @map("from_user")
@@ -57,5 +59,20 @@ model Settlement {
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([groupId, createdAt])
+  @@unique([groupId, fromUser, idempotencyKey])
   @@map("settlements")
+}
+
+model NotificationOutbox {
+  attempts Int @default(0)
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  groupId String @map("group_id")
+  actorId String @map("actor_id")
+  body String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  sentAt DateTime? @map("sent_at") @db.Timestamptz(6)
+
+  @@index([sentAt, createdAt])
+  @@map("notification_outbox")
 }

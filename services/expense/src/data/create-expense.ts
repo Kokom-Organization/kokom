@@ -1,6 +1,6 @@
-import type { Prisma } from "@prisma/client";
-import { calculateSplit } from "../domain/calculate-split.ts";
-import { parseSplitInput } from "../domain/parse-split-input.ts";
+import type { Prisma } from '@prisma/client';
+import { calculateSplit } from '../domain/calculate-split.ts';
+import { parseSplitInput } from '../domain/parse-split-input.ts';
 
 export type CreateExpenseInput = {
   groupId: string;
@@ -14,12 +14,12 @@ export type CreateExpenseInput = {
  * group membership and feature rules before invoking this function.
  */
 export async function createExpense(
-  db: Pick<Prisma.TransactionClient, "expense">,
+  db: Pick<Prisma.TransactionClient, 'expense'>,
   input: CreateExpenseInput,
 ) {
   for (const value of [input.groupId, input.paidBy, input.description]) {
-    if (typeof value !== "string" || value.trim() === "") {
-      throw new Error("Group, payer and description must be nonempty strings");
+    if (typeof value !== 'string' || value.trim() === '') {
+      throw new Error('Group, payer and description must be nonempty strings');
     }
   }
   const split = parseSplitInput(input.split);
@@ -40,6 +40,6 @@ export async function createExpense(
         })),
       },
     },
-    include: { splits: { orderBy: { userId: "asc" } } },
+    include: { splits: { orderBy: { userId: 'asc' } } },
   });
 }

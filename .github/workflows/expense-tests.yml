@@ -15,6 +15,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     services:
+      valkey:
+        image: valkey/valkey:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
       postgres:
         image: postgres:17
         env:
@@ -29,6 +38,8 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
+      VALKEY_TEST_URL: redis://localhost:6379
+      NODE_ENV: test
       DATABASE_URL: postgresql://ci:ci@localhost:5432/ci?schema=expense
     steps:
       - name: Check out repository
@@ -40,6 +51,8 @@ jobs:
           package-manager-cache: false
       - name: Install workspace dependencies
         run: npx --yes pnpm@9.15.0 install --frozen-lockfile
+      - name: Check formatting
+        run: npx prettier --check --ignore-unknown services/expense
       - name: Check Prisma schema
         working-directory: services/expense
         env:

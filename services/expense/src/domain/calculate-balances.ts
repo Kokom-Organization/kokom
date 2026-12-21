@@ -1,5 +1,5 @@
-import { splitByAmount } from "./split-by-amount.ts";
-import type { ExpenseShare } from "./split-equally.ts";
+import { splitByAmount } from './split-by-amount.ts';
+import type { ExpenseShare } from './split-equally.ts';
 
 export type BalanceExpense = {
   paidBy: string;
@@ -32,8 +32,8 @@ export function calculateBalances(
   };
 
   for (const expense of expenses) {
-    if (typeof expense.paidBy !== "string" || expense.paidBy.trim() === "") {
-      throw new Error("Payer must be a nonempty user ID");
+    if (typeof expense.paidBy !== 'string' || expense.paidBy.trim() === '') {
+      throw new Error('Payer must be a nonempty user ID');
     }
     const shares = splitByAmount(expense.totalCents, expense.shares);
     add(expense.paidBy, BigInt(expense.totalCents));
@@ -44,12 +44,15 @@ export function calculateBalances(
 
   for (const { fromUser, toUser, amountCents } of settlements) {
     if (
-      typeof fromUser !== "string" || fromUser.trim() === "" ||
-      typeof toUser !== "string" || toUser.trim() === "" ||
+      typeof fromUser !== 'string' ||
+      fromUser.trim() === '' ||
+      typeof toUser !== 'string' ||
+      toUser.trim() === '' ||
       fromUser === toUser ||
-      !Number.isSafeInteger(amountCents) || amountCents <= 0
+      !Number.isSafeInteger(amountCents) ||
+      amountCents <= 0
     ) {
-      throw new Error("Settlement requires different user IDs and positive integer cents");
+      throw new Error('Settlement requires different user IDs and positive integer cents');
     }
     add(fromUser, BigInt(amountCents));
     add(toUser, -BigInt(amountCents));
@@ -60,7 +63,7 @@ export function calculateBalances(
     .map(([userId, cents]) => {
       const balanceCents = Number(cents);
       if (!Number.isSafeInteger(balanceCents)) {
-        throw new Error("Balance exceeds the supported safe integer range");
+        throw new Error('Balance exceeds the supported safe integer range');
       }
       return { userId, balanceCents };
     });
