@@ -4,7 +4,7 @@ import { handleError, identifyRequest } from "./http/errors.ts";
 export function createApp() {
   const app = express();
   app.disable("x-powered-by");
-  app.use(identifyRequest);
+  app.use(identifyRequest); // generated req id
   app.use(express.json({ limit: "64kb" }));
   app.get("/health", (_request, response) => {
     response.json({ status: "ok", service: "expense" });

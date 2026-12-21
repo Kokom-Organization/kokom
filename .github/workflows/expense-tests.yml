@@ -14,6 +14,22 @@ jobs:
     name: Expense unit tests
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci?schema=expense
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -27,6 +43,20 @@ jobs:
       - name: Check TypeScript
         working-directory: services/expense
         run: npm run typecheck
+      - name: Check Prisma schema
+        working-directory: services/expense
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci?schema=expense
+        run: npm run db:validate
+      - name: Generate database client
+        working-directory: services/expense
+        run: npm run db:generate
+      - name: Apply migrations
+        working-directory: services/expense
+        run: npm run db:deploy
+      - name: Test database persistence
+        working-directory: services/expense
+        run: npm run test:db
       - name: Run expense tests
         working-directory: services/expense
         run: npm test

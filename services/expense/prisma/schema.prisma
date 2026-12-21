@@ -1,0 +1,61 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Expense {
+  id          String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  groupId     String            @map("group_id")
+  paidBy      String            @map("paid_by")
+  description String
+  totalCents  BigInt            @map("total_cents")
+  splitMode   String            @map("split_mode")
+  deletedAt   DateTime?         @map("deleted_at") @db.Timestamptz(6)
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  splits      ExpenseSplit[]
+  revisions   ExpenseRevision[]
+
+  @@index([groupId, createdAt(sort: Desc)])
+  @@map("expenses")
+}
+
+model ExpenseSplit {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  expenseId  String   @map("expense_id") @db.Uuid
+  userId     String   @map("user_id")
+  shareCents BigInt   @map("share_cents")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  expense    Expense  @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+
+  @@unique([expenseId, userId])
+  @@map("expense_splits")
+}
+
+model ExpenseRevision {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  expenseId String   @map("expense_id") @db.Uuid
+  snapshot  Json     @db.JsonB
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  expense   Expense  @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+
+  @@index([expenseId, createdAt])
+  @@map("expense_revisions")
+}
+
+model Settlement {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  groupId     String   @map("group_id")
+  fromUser    String   @map("from_user")
+  toUser      String   @map("to_user")
+  amountCents BigInt   @map("amount_cents")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([groupId, createdAt])
+  @@map("settlements")
+}

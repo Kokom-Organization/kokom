@@ -8,7 +8,7 @@ pnpm --filter @kokom/expense test
 
 The GitHub workflow at .github/workflows/expense-tests.yml installs dependencies from the frozen lockfile, checks TypeScript and runs the package test script on Node 24. Tests run on each pushed branch and on pull requests into develop or main. Push and pull-request events can both run tests for the same commit.
 
-CI covers domain tests, the HTTP health endpoint and TypeScript checking. Formatting, databases and gRPC integration checks remain to be added.
+CI covers domain tests, the HTTP health endpoint, TypeScript checking and PostgreSQL migration and persistence tests. See prisma/README.md for database setup. Formatting and gRPC integration checks remain to be added.
 
 Start the server with pnpm --filter @kokom/expense dev and open http://localhost:4005/health. Stop it with Ctrl+C. The health endpoint reports process availability only, without checking database or gRPC dependencies. app.ts creates Express routes. server.ts starts the network listener and handles shutdown. Tests create an app on an automatically assigned local port so they do not conflict with your development server.
 
