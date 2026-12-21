@@ -1,0 +1,17 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    environment:
+      POSTGRES_USER: kokom
+      POSTGRES_PASSWORD: kokom
+      POSTGRES_DB: kokom
+    ports:
+      - '5433:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+  valkey:
+    image: valkey/valkey:8-alpine
+    ports:
+      - '6379:6379'
+volumes:
+  pgdata:
