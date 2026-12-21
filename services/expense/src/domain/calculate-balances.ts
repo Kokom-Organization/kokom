@@ -12,12 +12,19 @@ export type MemberBalance = {
   balanceCents: number;
 };
 
+export type BalanceSettlement = {
+  fromUser: string;
+  toUser: string;
+  amountCents: number;
+};
+
 /**
  * Positive means the user should receive money. Negative means they owe money.
  * The caller supplies active expenses for a single group.
  */
 export function calculateBalances(
   expenses: readonly BalanceExpense[],
+  settlements: readonly BalanceSettlement[] = [],
 ): MemberBalance[] {
   const balances = new Map<string, bigint>();
   const add = (userId: string, cents: bigint) => {
@@ -33,6 +40,19 @@ export function calculateBalances(
     for (const { userId, shareCents } of shares) {
       add(userId, -BigInt(shareCents));
     }
+  }
+
+  for (const { fromUser, toUser, amountCents } of settlements) {
+    if (
+      typeof fromUser !== "string" || fromUser.trim() === "" ||
+      typeof toUser !== "string" || toUser.trim() === "" ||
+      fromUser === toUser ||
+      !Number.isSafeInteger(amountCents) || amountCents <= 0
+    ) {
+      throw new Error("Settlement requires different user IDs and positive integer cents");
+    }
+    add(fromUser, BigInt(amountCents));
+    add(toUser, -BigInt(amountCents));
   }
 
   return [...balances]
