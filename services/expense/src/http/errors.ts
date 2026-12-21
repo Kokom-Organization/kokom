@@ -3,6 +3,20 @@ import { randomUUID } from "node:crypto";
 
 export class ValidationError extends Error {}
 
+export class HttpError extends Error {
+  status: number;
+  code: string;
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+  ) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
 export const identifyRequest: RequestHandler = (_request, response, next) => {
   const requestId = randomUUID();
   response.locals.requestId = requestId;
@@ -13,6 +27,12 @@ export const identifyRequest: RequestHandler = (_request, response, next) => {
 export const handleError: ErrorRequestHandler = (error: unknown, _request, response, next) => {
   if (response.headersSent) {
     next(error);
+    return;
+  }
+  if (error instanceof HttpError) {
+    response.status(error.status).json({
+      error: { code: error.code, message: error.message, requestId: response.locals.requestId },
+    });
     return;
   }
   const parserError = error instanceof Error && "type" in error

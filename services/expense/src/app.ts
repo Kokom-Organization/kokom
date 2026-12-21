@@ -1,7 +1,9 @@
 import express from "express";
 import { handleError, identifyRequest } from "./http/errors.ts";
+import { createExpenseRouter } from "./http/create-expense-route.ts";
+import type { ExpenseRouteDependencies } from "./http/create-expense-route.ts";
 
-export function createApp() {
+export function createApp(expenses?: ExpenseRouteDependencies) {
   const app = express();
   app.disable("x-powered-by");
   app.use(identifyRequest); // generated req id
@@ -9,6 +11,7 @@ export function createApp() {
   app.get("/health", (_request, response) => {
     response.json({ status: "ok", service: "expense" });
   });
+  app.use(createExpenseRouter(expenses));
   app.use((_request, response) => {
     response.status(404).json({
       error: {
