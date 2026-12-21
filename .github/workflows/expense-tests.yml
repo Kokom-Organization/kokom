@@ -40,9 +40,6 @@ jobs:
           package-manager-cache: false
       - name: Install workspace dependencies
         run: npx --yes pnpm@9.15.0 install --frozen-lockfile
-      - name: Check TypeScript
-        working-directory: services/expense
-        run: npm run typecheck
       - name: Check Prisma schema
         working-directory: services/expense
         env:
@@ -51,6 +48,9 @@ jobs:
       - name: Generate database client
         working-directory: services/expense
         run: npm run db:generate
+      - name: Check TypeScript
+        working-directory: services/expense
+        run: npm run typecheck
       - name: Apply migrations
         working-directory: services/expense
         run: npm run db:deploy

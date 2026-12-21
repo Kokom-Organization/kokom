@@ -1,6 +1,47 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PrismaClient } from "@prisma/client";
+import { createExpense } from "../../src/data/create-expense.ts";
+
+test("createExpense saves calculated shares for all three modes", async () => {
+  const db = new PrismaClient();
+  const rollback = new Error("Rollback repository test");
+  try {
+    await assert.rejects(db.$transaction(async (transaction) => {
+      for (const split of [
+        { splitMode: "EQUAL", totalCents: 100, participantIds: ["alice", "bob"] },
+        { splitMode: "AMOUNT", totalCents: 100, shares: [
+          { userId: "alice", shareCents: 30 }, { userId: "bob", shareCents: 70 },
+        ] },
+        { splitMode: "PERCENTAGE", totalCents: 100, participants: [
+          { userId: "alice", percentage: 30 }, { userId: "bob", percentage: 70 },
+        ] },
+      ]) {
+        const expense = await createExpense(transaction, {
+          groupId: "test-group", paidBy: "alice", description: " Dinner ", split,
+        });
+        assert.equal(expense.description, "Dinner");
+        assert.equal(expense.splitMode, split.splitMode);
+        assert.deepEqual(expense.splits.map((row) => row.shareCents),
+          split.splitMode === "EQUAL" ? [50n, 50n] : [30n, 70n]);
+        const saved = await transaction.expense.findUnique({
+          where: { id: expense.id }, include: { splits: true },
+        });
+        assert.equal(saved.splits.length, 2);
+      }
+      const before = await transaction.expense.count();
+      await assert.rejects(createExpense(transaction, {
+        groupId: "test-group", paidBy: "alice", description: "Invalid",
+        split: { splitMode: "AMOUNT", totalCents: 100,
+          shares: [{ userId: "alice", shareCents: 99 }] },
+      }), /add up/);
+      assert.equal(await transaction.expense.count(), before);
+      throw rollback;
+    }), (error) => error === rollback);
+  } finally {
+    await db.$disconnect();
+  }
+});
 
 test("writes expenses and splits atomically, and enforces database checks", async () => {
   const db = new PrismaClient();
