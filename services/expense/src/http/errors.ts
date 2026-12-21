@@ -1,0 +1,31 @@
+import type { ErrorRequestHandler, RequestHandler } from "express";
+import { randomUUID } from "node:crypto";
+
+export class ValidationError extends Error {}
+
+export const identifyRequest: RequestHandler = (_request, response, next) => {
+  const requestId = randomUUID();
+  response.locals.requestId = requestId;
+  response.setHeader("X-Request-Id", requestId);
+  next();
+};
+
+export const handleError: ErrorRequestHandler = (error: unknown, _request, response, next) => {
+  if (response.headersSent) {
+    next(error);
+    return;
+  }
+  const parserError = error instanceof Error && "type" in error
+    ? error.type
+    : undefined;
+  const invalid = error instanceof ValidationError ||
+    parserError === "entity.parse.failed" || parserError === "entity.too.large";
+  response.status(invalid ? 400 : 500).json({
+    error: {
+      code: invalid ? "VALIDATION_FAILED" : "INTERNAL",
+      message: error instanceof ValidationError ? error.message :
+        invalid ? "Request body is invalid or too large" : "An internal error occurred",
+      requestId: response.locals.requestId,
+    },
+  });
+};
