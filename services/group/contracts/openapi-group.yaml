@@ -1,0 +1,532 @@
+openapi: 3.0.3
+info:
+  title: Kokom Group Service API (M2-SH-01 section draft)
+  version: 0.1.0
+  description: >-
+    Draft OpenAPI section for group-service (port 4003). Merge into openapi/openapi.yaml
+    via a shared-file PR after M1 and M3 review. All JSON fields use camelCase,
+    IDs are UUID strings, and timestamps are UTC ISO-8601 strings.
+servers:
+  - url: http://localhost:4003
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, requestId]
+          properties:
+            code:
+              type: string
+              enum:
+                - VALIDATION_FAILED
+                - UNAUTHORIZED
+                - FORBIDDEN
+                - NOT_FOUND
+                - CONFLICT
+                - RULE_VIOLATION
+                - FEATURE_DISABLED
+                - RATE_LIMITED
+                - INTERNAL
+            message:
+              type: string
+            details:
+              type: object
+            requestId:
+              type: string
+    Group:
+      type: object
+      required: [id, name, ownerId, disbandedAt, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        ownerId: { type: string, format: uuid }
+        disbandedAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    Membership:
+      type: object
+      required: [id, groupId, userId, role, joinedAt]
+      properties:
+        id: { type: string, format: uuid }
+        groupId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        role: { type: string, enum: [MEMBER, OWNER] }
+        joinedAt: { type: string, format: date-time }
+    Invite:
+      type: object
+      required: [id, groupId, token, createdBy, expiresAt, maxUses, useCount, revokedAt, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        groupId: { type: string, format: uuid }
+        token: { type: string }
+        createdBy: { type: string, format: uuid }
+        email: { type: string, format: email, nullable: true }
+        phone: { type: string, nullable: true }
+        expiresAt: { type: string, format: date-time }
+        maxUses: { type: integer, minimum: 1 }
+        useCount: { type: integer, minimum: 0 }
+        revokedAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+    Notification:
+      type: object
+      required: [id, userId, groupId, title, body, readAt, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        groupId: { type: string, format: uuid, nullable: true }
+        title: { type: string }
+        body: { type: string }
+        readAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+    Photo:
+      type: object
+      required: [id, groupId, uploaderId, objectKey, thumbnailKey, mimeType, sizeBytes, deletedAt, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        groupId: { type: string, format: uuid }
+        uploaderId: { type: string, format: uuid }
+        objectKey: { type: string }
+        thumbnailKey: { type: string, nullable: true }
+        mimeType: { type: string }
+        sizeBytes: { type: integer, minimum: 1 }
+        deletedAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+  parameters:
+    IdParam:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    UserIdParam:
+      name: userId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    TokenParam:
+      name: token
+      in: path
+      required: true
+      schema: { type: string, minLength: 1 }
+    LimitQuery:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    CursorQuery:
+      name: cursor
+      in: query
+      schema: { type: string, format: uuid }
+  responses:
+    Error:
+      description: Standard Kokom error response
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+paths:
+  /api/groups:
+    post:
+      summary: Create a group (size rule checked)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+      responses:
+        '201':
+          description: Created group
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+    get:
+      summary: List groups the caller belongs to
+      parameters:
+        - $ref: '#/components/parameters/LimitQuery'
+        - $ref: '#/components/parameters/CursorQuery'
+      responses:
+        '200':
+          description: Paginated list of groups
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Group' }
+                  nextCursor: { type: string, format: uuid, nullable: true }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /api/groups/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    get:
+      summary: Get group details (member)
+      responses:
+        '200':
+          description: Group details
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    patch:
+      summary: Rename a group (member)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+      responses:
+        '200':
+          description: Updated group
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/groups/{id}/members:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    get:
+      summary: List group members (member)
+      parameters:
+        - $ref: '#/components/parameters/LimitQuery'
+        - $ref: '#/components/parameters/CursorQuery'
+      responses:
+        '200':
+          description: Paginated list of memberships
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Membership' }
+                  nextCursor: { type: string, format: uuid, nullable: true }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /api/groups/{id}/members/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+      - $ref: '#/components/parameters/UserIdParam'
+    delete:
+      summary: Remove a member (owner)
+      responses:
+        '204': { description: Member removed }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /api/groups/{id}/leave:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    post:
+      summary: Leave a group (owner cannot leave without transferring)
+      responses:
+        '204': { description: Left group }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /api/groups/{id}/transfer-ownership:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    post:
+      summary: Transfer ownership to another member (owner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [newOwnerId]
+              properties:
+                newOwnerId: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Updated group
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /api/groups/{id}/invites:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    post:
+      summary: Create an invite by link, phone, or email (owner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expiresAt, maxUses]
+              properties:
+                email: { type: string, format: email }
+                phone: { type: string }
+                expiresAt: { type: string, format: date-time }
+                maxUses: { type: integer, minimum: 1 }
+      responses:
+        '201':
+          description: Created invite
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Invite' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /api/invites/{token}:
+    parameters:
+      - $ref: '#/components/parameters/TokenParam'
+    get:
+      summary: Preview an invite (user)
+      responses:
+        '200':
+          description: Invite preview
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Invite' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /api/invites/{token}/accept:
+    parameters:
+      - $ref: '#/components/parameters/TokenParam'
+    post:
+      summary: Accept an invite and join the group (age and size checked in transaction)
+      responses:
+        '200':
+          description: Membership created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Membership' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /api/invites/{token}/decline:
+    parameters:
+      - $ref: '#/components/parameters/TokenParam'
+    post:
+      summary: Decline an invite (user)
+      responses:
+        '204': { description: Invite declined }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/notifications:
+    get:
+      summary: List caller's in-app notifications
+      parameters:
+        - $ref: '#/components/parameters/LimitQuery'
+        - $ref: '#/components/parameters/CursorQuery'
+      responses:
+        '200':
+          description: Paginated list of notifications
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Notification' }
+                  nextCursor: { type: string, format: uuid, nullable: true }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /api/notifications/{id}/read:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    post:
+      summary: Mark a notification as read (user)
+      responses:
+        '200':
+          description: Updated notification
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Notification' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/groups/{id}/photos/upload-url:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    post:
+      summary: Request presigned upload URL (checks feature.images, size, and storage rules)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mimeType, sizeBytes]
+              properties:
+                mimeType: { type: string }
+                sizeBytes: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Presigned upload URL and object key
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [uploadUrl, objectKey]
+                properties:
+                  uploadUrl: { type: string, format: uri }
+                  objectKey: { type: string }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /api/groups/{id}/photos:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    post:
+      summary: Confirm uploaded photo and enqueue thumbnail job (member)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [objectKey, mimeType, sizeBytes]
+              properties:
+                objectKey: { type: string }
+                mimeType: { type: string }
+                sizeBytes: { type: integer, minimum: 1 }
+      responses:
+        '201':
+          description: Saved photo metadata
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Photo' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+    get:
+      summary: List photos in a group (member)
+      parameters:
+        - $ref: '#/components/parameters/LimitQuery'
+        - $ref: '#/components/parameters/CursorQuery'
+      responses:
+        '200':
+          description: Paginated list of photos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Photo' }
+                  nextCursor: { type: string, format: uuid, nullable: true }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /api/photos/{id}/download-url:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    get:
+      summary: Get presigned download URL for a photo (member)
+      responses:
+        '200':
+          description: Presigned download URL
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [downloadUrl]
+                properties:
+                  downloadUrl: { type: string, format: uri }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/photos/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    delete:
+      summary: Soft-delete a photo (uploader or group owner)
+      responses:
+        '204': { description: Photo deleted }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/admin/groups:
+    get:
+      summary: List all groups (admin)
+      parameters:
+        - $ref: '#/components/parameters/LimitQuery'
+        - $ref: '#/components/parameters/CursorQuery'
+      responses:
+        '200':
+          description: Paginated list of groups
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Group' }
+                  nextCursor: { type: string, format: uuid, nullable: true }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /api/admin/groups/{id}/disband:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    post:
+      summary: Disband a group (admin)
+      responses:
+        '200':
+          description: Disbanded group
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }

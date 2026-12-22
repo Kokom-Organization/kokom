@@ -1,0 +1,283 @@
+openapi: 3.0.3
+info:
+  title: Kokom Event Service API (M2-SH-01 section draft)
+  version: 0.1.0
+  description: >-
+    Draft OpenAPI section for event-service (port 4004). Merge into openapi/openapi.yaml
+    via a shared-file PR after M1 and M3 review. All JSON fields use camelCase,
+    IDs are UUID strings, and timestamps are UTC ISO-8601 strings.
+servers:
+  - url: http://localhost:4004
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, requestId]
+          properties:
+            code:
+              type: string
+              enum:
+                - VALIDATION_FAILED
+                - UNAUTHORIZED
+                - FORBIDDEN
+                - NOT_FOUND
+                - CONFLICT
+                - RULE_VIOLATION
+                - FEATURE_DISABLED
+                - RATE_LIMITED
+                - INTERNAL
+            message:
+              type: string
+            details:
+              type: object
+            requestId:
+              type: string
+    Event:
+      type: object
+      required: [id, groupId, createdBy, title, description, place, startsAt, canceledAt, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        groupId: { type: string, format: uuid }
+        createdBy: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string, nullable: true }
+        place: { type: string, nullable: true }
+        startsAt: { type: string, format: date-time }
+        canceledAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    Rsvp:
+      type: object
+      required: [id, eventId, userId, status, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        eventId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        status: { type: string, enum: [YES, NO, MAYBE] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    RsvpSummary:
+      type: object
+      required: [counts, items, nextCursor]
+      properties:
+        counts:
+          type: object
+          required: [YES, NO, MAYBE]
+          properties:
+            YES: { type: integer, minimum: 0 }
+            NO: { type: integer, minimum: 0 }
+            MAYBE: { type: integer, minimum: 0 }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Rsvp' }
+        nextCursor: { type: string, format: uuid, nullable: true }
+  parameters:
+    IdParam:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    LimitQuery:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    CursorQuery:
+      name: cursor
+      in: query
+      schema: { type: string, format: uuid }
+  responses:
+    Error:
+      description: Standard Kokom error response
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+paths:
+  /api/groups/{id}/events:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    post:
+      summary: Create an event in a group (member)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, startsAt]
+              properties:
+                title: { type: string, minLength: 1, maxLength: 160 }
+                description: { type: string, maxLength: 2000 }
+                place: { type: string, maxLength: 200 }
+                startsAt: { type: string, format: date-time }
+      responses:
+        '201':
+          description: Created event
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Event' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+    get:
+      summary: List events in a group (member)
+      parameters:
+        - $ref: '#/components/parameters/LimitQuery'
+        - $ref: '#/components/parameters/CursorQuery'
+      responses:
+        '200':
+          description: Paginated list of events
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Event' }
+                  nextCursor: { type: string, format: uuid, nullable: true }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /api/events/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    get:
+      summary: Get event details (member)
+      responses:
+        '200':
+          description: Event details
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Event' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    patch:
+      summary: Edit an event (creator)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string, minLength: 1, maxLength: 160 }
+                description: { type: string, maxLength: 2000, nullable: true }
+                place: { type: string, maxLength: 200, nullable: true }
+                startsAt: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Updated event
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Event' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /api/events/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    post:
+      summary: Cancel an event and notify group members (creator)
+      responses:
+        '200':
+          description: Canceled event
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Event' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/events/{id}/rsvp:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    put:
+      summary: Set or update caller's RSVP for an event (member)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [YES, NO, MAYBE] }
+      responses:
+        '200':
+          description: Saved RSVP
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Rsvp' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /api/events/{id}/rsvps:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    get:
+      summary: Get RSVP summary and paginated list by answer (member)
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [YES, NO, MAYBE] }
+        - $ref: '#/components/parameters/LimitQuery'
+        - $ref: '#/components/parameters/CursorQuery'
+      responses:
+        '200':
+          description: RSVP summary and list
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RsvpSummary' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/events/{id}/call:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    post:
+      summary: Call the group for this event via call-service StartGroupCall (member)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                video: { type: boolean, default: false }
+      responses:
+        '201':
+          description: Started group call
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [callId, roomName]
+                properties:
+                  callId: { type: string, format: uuid }
+                  roomName: { type: string }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
