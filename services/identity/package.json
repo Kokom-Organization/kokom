@@ -22,15 +22,18 @@
   "dependencies": {
     "@grpc/grpc-js": "^1.14.7",
     "@grpc/proto-loader": "^0.8.1",
+    "@prisma/client": "6.19.0",
     "express": "5",
     "grpc-health-check": "^2.1.0",
     "jose": "^6.3.1",
     "pino": "^10.4.0",
+    "redis": "^6.4.0",
     "zod": "^3.25.76"
   },
   "devDependencies": {
     "@types/express": "5",
     "@types/node": "24",
+    "prisma": "6.19.0",
     "typescript": "5.6.3"
   }
 }
