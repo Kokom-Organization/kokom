@@ -1,0 +1,28 @@
+{
+  "name": "@kokom/grpc",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "proto:gen": "node scripts/proto-gen.mjs",
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@grpc/grpc-js": "^1.14.7",
+    "@grpc/proto-loader": "^0.8.1",
+    "grpc-health-check": "^2.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "22",
+    "tsx": "^4.19.2",
+    "typescript": "5.6.3"
+  }
+}
