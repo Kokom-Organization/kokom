@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package kokom.identity.v1;
+
+service IdentityService {
+  rpc GetPublicKeys (Empty) returns (PublicKeysResponse);
+  rpc GetUser (GetUserRequest) returns (User);
+  rpc GetUsers (GetUsersRequest) returns (UsersResponse);
+  rpc GetEffectiveRules (GetRulesRequest) returns (RulesResponse);
+}
+
+message Empty {}
+
+message PublicKey {
+  string kid = 1;
+  string alg = 2;
+  string pem = 3;
+}
+
+message PublicKeysResponse {
+  repeated PublicKey keys = 1;
+}
+
+message User {
+  string id = 1;
+  string name = 2;
+  string email = 3;
+  string phone = 4;
+  string date_of_birth = 5;
+  string region = 6;
+  string organization = 7;
+  string role = 8;
+  string status = 9;
+}
+
+message GetUserRequest {
+  string user_id = 1;
+}
+
+message GetUsersRequest {
+  repeated string user_ids = 1;
+}
+
+message UsersResponse {
+  repeated User users = 1;
+}
+
+message GetRulesRequest {
+  string user_id = 1;
+}
+
+message RulesResponse {
+  // Each value is a JSON-encoded rule value.
+  map<string, string> values = 1;
+}

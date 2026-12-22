@@ -1,0 +1,59 @@
+# Development-only independent Identity stack (aligned with services/expense/compose.yml).
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: identity
+      POSTGRES_PASSWORD: local_identity_only
+      POSTGRES_DB: identity
+    volumes:
+      - identity_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U identity -d identity']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  valkey:
+    image: valkey/valkey:8-alpine
+  migrate:
+    image: kokom-identity:local
+    build:
+      context: ../..
+      dockerfile: services/identity/Dockerfile
+    command: ['node_modules/.bin/prisma', 'migrate', 'deploy']
+    environment:
+      DATABASE_URL: postgresql://identity:local_identity_only@postgres:5432/identity?schema=identity
+    depends_on:
+      postgres:
+        condition: service_healthy
+  identity:
+    image: kokom-identity:local
+    build:
+      context: ../..
+      dockerfile: services/identity/Dockerfile
+    ports:
+      - '127.0.0.1:4001:4001'
+      - '127.0.0.1:5001:5001'
+    volumes:
+      - identity_keys:/app/services/identity/keys
+    environment:
+      SERVICE_NAME: identity
+      NODE_ENV: development
+      LOG_LEVEL: info
+      HTTP_PORT: '4001'
+      GRPC_PORT: '5001'
+      GRPC_TLS_ENABLED: 'false'
+      AUTH_ALLOW_TEST_KEY: 'false'
+      KEY_DIR: ./keys
+      ACCESS_TOKEN_TTL: 15m
+      REFRESH_TOKEN_TTL_DAYS: '7'
+      DATABASE_URL: postgresql://identity:local_identity_only@postgres:5432/identity?schema=identity
+      VALKEY_URL: redis://valkey:6379
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      valkey:
+        condition: service_started
+volumes:
+  identity_data:
+  identity_keys:
