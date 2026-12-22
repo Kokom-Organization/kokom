@@ -1,0 +1,120 @@
+// Baseline: docs/database/template.sql, Identity block. DATABASE_URL must select ?schema=identity.
+// updated_at has a database default on insert; application code sets it on updates.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email        String         @unique
+  phone        String?        @unique
+  passwordHash String         @map("password_hash")
+  name         String
+  dateOfBirth  DateTime       @map("date_of_birth") @db.Date
+  region       String?
+  organization String?
+  // PostgreSQL CHECKs: role IN ('USER', 'ADMIN'), status IN ('ACTIVE', 'SUSPENDED').
+  role         String
+  status       String
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime       @default(now()) @map("updated_at") @db.Timestamptz(6)
+  refreshTokens RefreshToken[]
+  ruleChanges   RuleHistory[]
+  reports       Report[]
+  auditLogs     AuditLog[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  user      User      @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model SigningKey {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  kid       String    @unique
+  publicPem String    @map("public_pem")
+  retiredAt DateTime? @map("retired_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("signing_keys")
+}
+
+model Rule {
+  id         String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key        String
+  value      Json          @db.JsonB
+  // PostgreSQL CHECKs: scope IN ('GLOBAL', 'REGION', 'ORGANIZATION'),
+  // and (scope = 'GLOBAL') = (scope_value = '').
+  scope      String
+  scopeValue String        @map("scope_value")
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime      @default(now()) @map("updated_at") @db.Timestamptz(6)
+  history    RuleHistory[]
+
+  @@unique([key, scope, scopeValue])
+  @@map("rules")
+}
+
+model RuleHistory {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ruleId    String   @map("rule_id") @db.Uuid
+  oldValue  Json?    @map("old_value") @db.JsonB
+  newValue  Json     @map("new_value") @db.JsonB
+  changedBy String   @map("changed_by") @db.Uuid
+  changedAt DateTime @map("changed_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  rule      Rule     @relation(fields: [ruleId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  changer   User     @relation(fields: [changedBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([ruleId, changedAt])
+  @@map("rule_history")
+}
+
+model Report {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reporterId String   @map("reporter_id") @db.Uuid
+  // PostgreSQL CHECKs: target_type IN ('USER', 'GROUP', 'PHOTO'),
+  // and status IN ('OPEN', 'REVIEWING', 'RESOLVED', 'DISMISSED').
+  targetType String   @map("target_type")
+  targetId   String   @map("target_id")
+  reason     String
+  status     String
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  reporter   User     @relation(fields: [reporterId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([status, createdAt])
+  @@map("reports")
+}
+
+model AuditLog {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorId   String?  @map("actor_id") @db.Uuid
+  action    String
+  entity    String
+  entityId  String   @map("entity_id")
+  details   Json     @db.JsonB
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  actor     User?    @relation(fields: [actorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([actorId, createdAt])
+  @@map("audit_logs")
+}
