@@ -1,0 +1,240 @@
+openapi: 3.0.3
+info:
+  title: Kokom Location Service API (M1-SH-01 section draft)
+  version: 0.1.0
+  description: >-
+    Draft OpenAPI section for location-service (port 4002). Merge into openapi/openapi.yaml
+    via a shared-file PR after M2 and M3 review. All JSON fields use camelCase, IDs are UUID
+    strings, and timestamps are UTC ISO-8601 strings. Live updates use WebSocket
+    /ws/location?groupId=<uuid> (Socket.IO contract tracked separately in
+    services/identity/INTEGRATION-REQUESTS.md). Note: gateway must also route /api/pins/* to :4002.
+servers:
+  - url: http://localhost:4002
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, requestId]
+          properties:
+            code:
+              type: string
+              enum:
+                - VALIDATION_FAILED
+                - UNAUTHORIZED
+                - FORBIDDEN
+                - NOT_FOUND
+                - CONFLICT
+                - RULE_VIOLATION
+                - FEATURE_DISABLED
+                - RATE_LIMITED
+                - INTERNAL
+            message:
+              type: string
+            details:
+              type: object
+            requestId:
+              type: string
+    MemberPosition:
+      type: object
+      required: [userId, lat, lng, lastUpdated]
+      properties:
+        userId: { type: string, format: uuid }
+        lat: { type: number, minimum: -90, maximum: 90 }
+        lng: { type: number, minimum: -180, maximum: 180 }
+        lastUpdated: { type: string, format: date-time }
+    Pin:
+      type: object
+      required: [id, groupId, createdBy, lat, lng, note, expiresAt, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        groupId: { type: string, format: uuid }
+        createdBy: { type: string, format: uuid }
+        lat: { type: number, minimum: -90, maximum: 90 }
+        lng: { type: number, minimum: -180, maximum: 180 }
+        note: { type: string, nullable: true }
+        expiresAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+  parameters:
+    IdParam:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    LimitQuery:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    CursorQuery:
+      name: cursor
+      in: query
+      schema: { type: string, format: uuid }
+  responses:
+    Error:
+      description: Standard Kokom error response
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+paths:
+  /health:
+    get:
+      summary: Service health check (public)
+      security: []
+      responses:
+        '200':
+          description: Service is running
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, service]
+                properties:
+                  status: { type: string, example: ok }
+                  service: { type: string, example: location }
+
+  /api/groups/{id}/location/share:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    post:
+      summary: Start sharing live location in a group (member; requires feature.location)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [durationMinutes]
+              properties:
+                durationMinutes: { type: integer, minimum: 1, maximum: 1440 }
+      responses:
+        '200':
+          description: Sharing window started
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [startedAt, expiresAt]
+                properties:
+                  startedAt: { type: string, format: date-time }
+                  expiresAt: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+    delete:
+      summary: Stop sharing live location immediately and clear stored coordinates (member)
+      responses:
+        '204': { description: Sharing stopped }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /api/groups/{id}/location:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    put:
+      summary: Update caller's latest live position (member; throttled)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lat, lng]
+              properties:
+                lat: { type: number, minimum: -90, maximum: 90 }
+                lng: { type: number, minimum: -180, maximum: 180 }
+      responses:
+        '204': { description: Position updated }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+    get:
+      summary: List latest positions of actively sharing group members (member)
+      parameters:
+        - $ref: '#/components/parameters/LimitQuery'
+        - $ref: '#/components/parameters/CursorQuery'
+      responses:
+        '200':
+          description: Paginated list of active member positions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/MemberPosition' }
+                  nextCursor: { type: string, format: uuid, nullable: true }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /api/groups/{id}/pins:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    post:
+      summary: Create a one-time pin with expiry in a group (member)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lat, lng, expiresAt]
+              properties:
+                lat: { type: number, minimum: -90, maximum: 90 }
+                lng: { type: number, minimum: -180, maximum: 180 }
+                note: { type: string, maxLength: 500 }
+                expiresAt: { type: string, format: date-time }
+      responses:
+        '201':
+          description: Created pin
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pin' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+    get:
+      summary: List active (non-expired) pins in a group (member)
+      parameters:
+        - $ref: '#/components/parameters/LimitQuery'
+        - $ref: '#/components/parameters/CursorQuery'
+      responses:
+        '200':
+          description: Paginated list of active pins
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Pin' }
+                  nextCursor: { type: string, format: uuid, nullable: true }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /api/pins/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    delete:
+      summary: Delete a pin (creator or group owner)
+      responses:
+        '204': { description: Pin deleted }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }

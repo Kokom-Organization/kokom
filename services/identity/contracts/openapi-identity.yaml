@@ -1,0 +1,531 @@
+openapi: 3.0.3
+info:
+  title: Kokom Identity Service API (M1-SH-01 section draft)
+  version: 0.1.0
+  description: >-
+    Draft OpenAPI section for identity-service (port 4001). Merge into openapi/openapi.yaml
+    via a shared-file PR after M2 and M3 review. All JSON fields use camelCase, IDs are UUID
+    strings, and timestamps are UTC ISO-8601 strings. Realtime rule updates use WebSocket
+    /ws/rules (Socket.IO contract tracked separately in services/identity/INTEGRATION-REQUESTS.md).
+servers:
+  - url: http://localhost:4001
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, requestId]
+          properties:
+            code:
+              type: string
+              enum:
+                - VALIDATION_FAILED
+                - UNAUTHORIZED
+                - FORBIDDEN
+                - NOT_FOUND
+                - CONFLICT
+                - RULE_VIOLATION
+                - FEATURE_DISABLED
+                - RATE_LIMITED
+                - INTERNAL
+            message:
+              type: string
+            details:
+              type: object
+            requestId:
+              type: string
+    User:
+      type: object
+      required: [id, name, email, phone, dateOfBirth, region, organization, role, status]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string, format: email }
+        phone: { type: string, nullable: true }
+        dateOfBirth: { type: string, format: date }
+        region: { type: string, nullable: true }
+        organization: { type: string, nullable: true }
+        role: { type: string, enum: [USER, ADMIN] }
+        status: { type: string, enum: [ACTIVE, SUSPENDED] }
+    AuthTokens:
+      type: object
+      required: [accessToken, refreshToken, user]
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        user: { $ref: '#/components/schemas/User' }
+    Rule:
+      type: object
+      required: [id, key, value, scope, scopeValue, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        key: { type: string }
+        value:
+          oneOf:
+            - type: boolean
+            - type: integer
+              minimum: 0
+        scope: { type: string, enum: [GLOBAL, REGION, ORGANIZATION] }
+        scopeValue: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    RuleHistory:
+      type: object
+      required: [id, ruleId, oldValue, newValue, changedBy, changedAt, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        ruleId: { type: string, format: uuid }
+        oldValue: { nullable: true }
+        newValue: {}
+        changedBy: { type: string, format: uuid }
+        changedAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+    Report:
+      type: object
+      required: [id, reporterId, targetType, targetId, reason, status, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        reporterId: { type: string, format: uuid }
+        targetType: { type: string, enum: [USER, GROUP, PHOTO] }
+        targetId: { type: string }
+        reason: { type: string }
+        status: { type: string, enum: [OPEN, REVIEWING, RESOLVED, DISMISSED] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    AuditLog:
+      type: object
+      required: [id, actorId, action, entity, entityId, details, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        actorId: { type: string, format: uuid, nullable: true }
+        action: { type: string }
+        entity: { type: string }
+        entityId: { type: string }
+        details: { type: object }
+        createdAt: { type: string, format: date-time }
+  parameters:
+    IdParam:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    LimitQuery:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    CursorQuery:
+      name: cursor
+      in: query
+      schema: { type: string, format: uuid }
+  responses:
+    Error:
+      description: Standard Kokom error response
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+paths:
+  /health:
+    get:
+      summary: Service health check (public)
+      security: []
+      responses:
+        '200':
+          description: Service is running
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, service]
+                properties:
+                  status: { type: string, example: ok }
+                  service: { type: string, example: identity }
+
+  /.well-known/jwks.json:
+    get:
+      summary: Publish active public RSA signing key(s) (public)
+      security: []
+      responses:
+        '200':
+          description: JSON Web Key Set containing public keys only
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [keys]
+                properties:
+                  keys:
+                    type: array
+                    items: { type: object }
+
+  /api/auth/signup:
+    post:
+      summary: Register a new user with date of birth and age rule check (public)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, dateOfBirth]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+                email: { type: string, format: email, maxLength: 254 }
+                password: { type: string, minLength: 8, maxLength: 128 }
+                dateOfBirth: { type: string, format: date }
+                phone: { type: string, nullable: true }
+                region: { type: string, nullable: true }
+                organization: { type: string, nullable: true }
+      responses:
+        '201':
+          description: Registered user profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /api/auth/login:
+    post:
+      summary: Authenticate with email and password (public)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200':
+          description: RS256 access token, refresh token and user profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthTokens' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /api/auth/refresh:
+    post:
+      summary: Rotate refresh token and issue a new access token (public)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+      responses:
+        '200':
+          description: New access and refresh tokens
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthTokens' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /api/auth/logout:
+    post:
+      summary: Revoke a refresh token (user)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+      responses:
+        '204': { description: Refresh token revoked }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /api/auth/me:
+    get:
+      summary: Get current authenticated user profile (user)
+      responses:
+        '200':
+          description: Current user profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/users/me:
+    patch:
+      summary: Update current user profile (user)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+                phone: { type: string, nullable: true }
+      responses:
+        '200':
+          description: Updated user profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /api/rules/effective:
+    get:
+      summary: Get effective rules for the caller (user)
+      responses:
+        '200':
+          description: Decoded effective rule values (booleans and integers)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [values]
+                properties:
+                  values:
+                    type: object
+                    additionalProperties: true
+        '401': { $ref: '#/components/responses/Error' }
+
+  /api/reports:
+    post:
+      summary: Report a user, group or photo (user)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [targetType, targetId, reason]
+              properties:
+                targetType: { type: string, enum: [USER, GROUP, PHOTO] }
+                targetId: { type: string }
+                reason: { type: string, minLength: 3, maxLength: 1000 }
+      responses:
+        '201':
+          description: Created report
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Report' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /api/admin/users:
+    get:
+      summary: List users (admin)
+      parameters:
+        - $ref: '#/components/parameters/LimitQuery'
+        - $ref: '#/components/parameters/CursorQuery'
+      responses:
+        '200':
+          description: Paginated list of users
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/User' }
+                  nextCursor: { type: string, format: uuid, nullable: true }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /api/admin/users/{id}/suspend:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    post:
+      summary: Suspend a user and revoke their refresh tokens (admin)
+      responses:
+        '204': { description: User suspended }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/admin/users/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    delete:
+      summary: Deactivate/delete a user (admin; DELETED status amendment pending)
+      responses:
+        '204': { description: User deactivated }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/admin/rules:
+    get:
+      summary: List rules by optional scope filter (admin)
+      parameters:
+        - name: scope
+          in: query
+          schema: { type: string, enum: [GLOBAL, REGION, ORGANIZATION] }
+        - name: scopeValue
+          in: query
+          schema: { type: string }
+        - $ref: '#/components/parameters/LimitQuery'
+        - $ref: '#/components/parameters/CursorQuery'
+      responses:
+        '200':
+          description: Paginated list of rules
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Rule' }
+                  nextCursor: { type: string, format: uuid, nullable: true }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+    put:
+      summary: Create or update a rule for a scope and publish rules.updated (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key, value, scope]
+              properties:
+                key: { type: string }
+                value:
+                  oneOf:
+                    - type: boolean
+                    - type: integer
+                      minimum: 0
+                scope: { type: string, enum: [GLOBAL, REGION, ORGANIZATION] }
+                scopeValue: { type: string, default: '' }
+      responses:
+        '200':
+          description: Saved rule
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Rule' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /api/admin/rules/history:
+    get:
+      summary: List rule change history (admin)
+      parameters:
+        - name: ruleId
+          in: query
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/LimitQuery'
+        - $ref: '#/components/parameters/CursorQuery'
+      responses:
+        '200':
+          description: Paginated rule change history
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/RuleHistory' }
+                  nextCursor: { type: string, format: uuid, nullable: true }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /api/admin/reports:
+    get:
+      summary: List moderation reports queue (admin)
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [OPEN, REVIEWING, RESOLVED, DISMISSED] }
+        - $ref: '#/components/parameters/LimitQuery'
+        - $ref: '#/components/parameters/CursorQuery'
+      responses:
+        '200':
+          description: Paginated reports queue
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Report' }
+                  nextCursor: { type: string, format: uuid, nullable: true }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /api/admin/reports/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    patch:
+      summary: Update a report status (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [OPEN, REVIEWING, RESOLVED, DISMISSED] }
+      responses:
+        '200':
+          description: Updated report
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Report' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/admin/audit:
+    get:
+      summary: List admin audit log entries (admin)
+      parameters:
+        - $ref: '#/components/parameters/LimitQuery'
+        - $ref: '#/components/parameters/CursorQuery'
+      responses:
+        '200':
+          description: Paginated audit log entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/AuditLog' }
+                  nextCursor: { type: string, format: uuid, nullable: true }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }

@@ -1,0 +1,46 @@
+// Baseline: docs/database/template.sql, Location block. DATABASE_URL must select ?schema=location.
+// updated_at has a database default on insert; application code sets it on updates.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model LocationShare {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  groupId   String    @map("group_id")
+  userId    String    @map("user_id")
+  startedAt DateTime  @map("started_at") @db.Timestamptz(6)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  stoppedAt DateTime? @map("stopped_at") @db.Timestamptz(6)
+  // PostgreSQL CHECKs: last_lat BETWEEN -90 AND 90, last_lng BETWEEN -180 AND 180,
+  // expires_at > started_at, and num_nonnulls(last_lat, last_lng, last_at) IN (0, 3).
+  lastLat   Float?    @map("last_lat")
+  lastLng   Float?    @map("last_lng")
+  lastAt    DateTime? @map("last_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([groupId, userId])
+  @@map("location_shares")
+}
+
+model Pin {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  groupId   String   @map("group_id")
+  createdBy String   @map("created_by")
+  // PostgreSQL CHECK: lat BETWEEN -90 AND 90 AND lng BETWEEN -180 AND 180.
+  lat       Float
+  lng       Float
+  note      String?
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@index([groupId, expiresAt])
+  @@map("pins")
+}
