@@ -15,6 +15,25 @@ importers:
         specifier: 5.6.3
         version: 5.6.3
 
+  packages/auth-verify:
+    dependencies:
+      jose:
+        specifier: ^6.3.1
+        version: 6.3.1
+      redis:
+        specifier: ^6.4.0
+        version: 6.4.0
+    devDependencies:
+      '@types/express':
+        specifier: '5'
+        version: 5.0.6
+      '@types/node':
+        specifier: '24'
+        version: 24.19.5
+      typescript:
+        specifier: 5.6.3
+        version: 5.6.3
+
   packages/grpc:
     dependencies:
       '@grpc/grpc-js':
@@ -33,6 +52,28 @@ importers:
       tsx:
         specifier: ^4.19.2
         version: 4.23.16
+      typescript:
+        specifier: 5.6.3
+        version: 5.6.3
+
+  packages/rules:
+    dependencies:
+      '@grpc/grpc-js':
+        specifier: ^1.14.7
+        version: 1.14.7
+      '@grpc/proto-loader':
+        specifier: ^0.8.1
+        version: 0.8.1
+      redis:
+        specifier: ^6.4.0
+        version: 6.4.0
+    devDependencies:
+      '@types/express':
+        specifier: '5'
+        version: 5.0.6
+      '@types/node':
+        specifier: '24'
+        version: 24.19.5
       typescript:
         specifier: 5.6.3
         version: 5.6.3
