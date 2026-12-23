@@ -1,0 +1,409 @@
+/* Scoped Kokom Group Service styles (kg-* prefix prevents clashes with M1/M3 pages). */
+:root {
+  color-scheme: light;
+  font-family:
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  line-height: 1.45;
+  color: #0f172a;
+  background: #f8fafc;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #f8fafc;
+}
+
+.kg-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.kg-header {
+  background: #0f172a;
+  color: #f8fafc;
+  padding: 0.75rem 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.kg-brand {
+  font-weight: 700;
+  color: #ffffff;
+  text-decoration: none;
+  font-size: 1.05rem;
+}
+
+.kg-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+}
+
+.kg-nav a {
+  color: #cbd5e1;
+  text-decoration: none;
+  font-size: 0.92rem;
+}
+
+.kg-nav a.active,
+.kg-nav a:hover {
+  color: #ffffff;
+}
+
+.kg-user-switch {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.kg-user-switch select {
+  background: #1e293b;
+  color: #f8fafc;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  padding: 0.3rem 0.5rem;
+}
+
+.kg-main {
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
+}
+
+.kg-page h1 {
+  margin: 0.25rem 0;
+  font-size: 1.6rem;
+}
+
+.kg-page h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.kg-page h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.kg-narrow {
+  max-width: 680px;
+  margin: 0 auto;
+}
+
+.kg-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.kg-row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.kg-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.75rem;
+}
+
+.kg-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.kg-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 1rem 1.15rem;
+}
+
+.kg-toolbar {
+  margin: 1rem 0;
+}
+
+.kg-toolbar input,
+.kg-form input,
+.kg-form select,
+.kg-row input {
+  padding: 0.5rem 0.7rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 0.95rem;
+  width: 100%;
+  max-width: 420px;
+}
+
+.kg-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.kg-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.9rem;
+}
+
+.kg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.45rem 0.85rem;
+  border-radius: 6px;
+  font-size: 0.88rem;
+  font-weight: 500;
+  border: 1px solid transparent;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.kg-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.kg-btn-primary {
+  background: #0284c7;
+  color: #ffffff;
+}
+
+.kg-btn-primary:hover:not(:disabled) {
+  background: #0369a1;
+}
+
+.kg-btn-secondary {
+  background: #f1f5f9;
+  color: #0f172a;
+  border-color: #cbd5e1;
+}
+
+.kg-btn-danger {
+  background: #fef2f2;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.kg-btn-ghost {
+  background: transparent;
+  color: #334155;
+  border-color: transparent;
+}
+
+.kg-link {
+  color: #0369a1;
+  text-decoration: none;
+}
+
+.kg-link:hover {
+  text-decoration: underline;
+}
+
+.kg-badge {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.kg-badge-ok {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.kg-badge-danger {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.kg-badge-muted {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.kg-alert {
+  padding: 0.7rem 0.9rem;
+  border-radius: 8px;
+  margin: 0.75rem 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.9rem;
+}
+
+.kg-alert-error {
+  background: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+}
+
+.kg-alert-success {
+  background: #f0fdf4;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+}
+
+.kg-alert-warn {
+  background: #fffbeb;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+
+.kg-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.kg-list-item {
+  padding: 0.75rem 0.25rem;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.kg-list-item:last-child {
+  border-bottom: none;
+}
+
+.kg-unread {
+  background: #f0f9ff;
+  border-radius: 6px;
+  padding: 0.75rem;
+}
+
+.kg-stat {
+  font-size: 1.5rem;
+  font-weight: 700;
+  margin: 0.25rem 0 0.75rem;
+}
+
+.kg-muted {
+  color: #64748b;
+}
+
+.kg-small {
+  font-size: 0.82rem;
+}
+
+.kg-mt {
+  margin-top: 1rem;
+}
+
+.kg-mt-sm {
+  margin-top: 0.45rem;
+}
+
+.kg-empty {
+  text-align: center;
+  padding: 2rem;
+}
+
+.kg-progress {
+  width: 100%;
+  height: 8px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+  margin: 0.5rem 0 1rem;
+}
+
+.kg-progress-bar {
+  height: 100%;
+  background: #0284c7;
+}
+
+.kg-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 1rem;
+}
+
+.kg-photo-card {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.kg-photo-thumb {
+  width: 100%;
+  height: 160px;
+  object-fit: cover;
+  display: block;
+}
+
+.kg-photo-meta {
+  padding: 0.75rem;
+}
+
+.kg-upload-preview {
+  max-width: 100%;
+  max-height: 240px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  object-fit: contain;
+}
+
+.kg-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 50;
+}
+
+.kg-modal {
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 1.25rem;
+  width: 100%;
+  max-width: 560px;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.kg-table-wrap {
+  overflow-x: auto;
+}
+
+.kg-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.kg-table th,
+.kg-table td {
+  text-align: left;
+  padding: 0.65rem 0.5rem;
+  border-bottom: 1px solid #e2e8f0;
+}
