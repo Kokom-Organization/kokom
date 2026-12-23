@@ -10,6 +10,7 @@ import {
 import {
   createFakeGroupApi,
   createHttpGroupApi,
+  decodeJwtUser,
   DUMMY_GROUP_IDS,
   DUMMY_USERS,
   GroupApiProvider,
@@ -17,11 +18,13 @@ import {
 } from './features/groups/index.ts';
 import {
   createFakeIdentityApi,
+  createHttpIdentityApi,
   IdentityApiProvider,
   identityRoutes,
 } from './features/identity/index.ts';
 import {
   createFakeLocationApi,
+  createHttpLocationApi,
   createLocationRoutes,
   LocationApiProvider,
 } from './features/location/index.ts';
@@ -33,6 +36,8 @@ import './features/location/location.css';
 
 const API_MODE = import.meta.env.VITE_API_MODE === 'real' ? 'real' : 'fake';
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL || 'http://localhost:8080';
+const IDENTITY_URL = import.meta.env.VITE_IDENTITY_URL || GATEWAY_URL;
+const LOCATION_URL = import.meta.env.VITE_LOCATION_URL || GATEWAY_URL;
 const INITIAL_TOKEN = import.meta.env.VITE_ACCESS_TOKEN || '';
 
 function AppRoutes({ currentUserId }: { currentUserId: string }) {
@@ -62,6 +67,33 @@ function PreviewShell() {
     () => createFakeLocationApi({ getCurrentUser: () => fakeGroupApi.getCurrentUser() }),
     [fakeGroupApi],
   );
+  const identityApi = useMemo(() => {
+    if (API_MODE === 'real') {
+      return createHttpIdentityApi({
+        baseUrl: IDENTITY_URL,
+        getAccessToken: () => tokenRef.current || null,
+        onTokensChange: ({ accessToken }) => {
+          const next = accessToken ?? '';
+          tokenRef.current = next;
+          setTokenInput(next);
+          void queryClient.invalidateQueries();
+        },
+      });
+    }
+    return fakeIdentityApi;
+  }, [fakeIdentityApi, queryClient]);
+
+  const locationApi = useMemo(() => {
+    if (API_MODE === 'real') {
+      return createHttpLocationApi({
+        baseUrl: LOCATION_URL,
+        getAccessToken: () => tokenRef.current || null,
+      });
+    }
+    return fakeLocationApi;
+  }, [fakeLocationApi]);
+
+  const activeUserId = API_MODE === 'real' ? (decodeJwtUser(tokenInput)?.id ?? '') : currentUserId;
   const groupApi = useMemo(() => {
     if (API_MODE === 'real') {
       return createHttpGroupApi({
@@ -95,8 +127,8 @@ function PreviewShell() {
   }
 
   return (
-    <IdentityApiProvider api={fakeIdentityApi}>
-      <LocationApiProvider api={fakeLocationApi}>
+    <IdentityApiProvider api={identityApi}>
+      <LocationApiProvider api={locationApi}>
         <GroupApiProvider api={groupApi}>
           <EventApiProvider api={eventApi}>
             <div className="kg-shell">
@@ -151,7 +183,7 @@ function PreviewShell() {
                 )}
               </header>
               <main className="kg-main">
-                <AppRoutes currentUserId={currentUserId} />
+                <AppRoutes currentUserId={activeUserId} />
               </main>
             </div>
           </EventApiProvider>

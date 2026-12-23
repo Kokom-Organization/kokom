@@ -1,4 +1,5 @@
 export { createFakeLocationApi, type FakeLocationApiOptions } from './api.ts';
+export { createHttpLocationApi } from './http-api.ts';
 export { LocationApiProvider, useLocationApi } from './context.tsx';
 export { DEFAULT_MAP_CENTER, createInitialPins, createInitialShares } from './dummy-data.ts';
 export { createLocationRoutes } from './routes.tsx';
