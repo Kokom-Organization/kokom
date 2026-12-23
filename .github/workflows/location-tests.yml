@@ -1,0 +1,53 @@
+name: Location tests
+
+on:
+  push:
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  location-tests:
+    name: Location schema and migration checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci?schema=location
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install workspace dependencies
+        run: npx --yes pnpm@9.15.0 install --frozen-lockfile
+      - name: Check formatting
+        run: npx prettier --check --ignore-unknown services/location
+      - name: Check Prisma schema
+        working-directory: services/location
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci?schema=location
+        run: npm run db:validate
+      - name: Apply migrations
+        working-directory: services/location
+        run: npm run db:deploy

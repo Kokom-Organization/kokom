@@ -1,0 +1,34 @@
+name: Rules tests
+
+on:
+  push:
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rules-tests:
+    name: '@kokom/rules tests'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install workspace dependencies
+        run: npx --yes pnpm@9.15.0 install --frozen-lockfile
+      - name: Check formatting
+        run: npx prettier --check --ignore-unknown packages/rules
+      - name: Check TypeScript
+        working-directory: packages/rules
+        run: npm run typecheck
+      - name: Run rules tests
+        working-directory: packages/rules
+        run: npm test

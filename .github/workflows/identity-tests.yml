@@ -1,0 +1,79 @@
+name: Identity tests
+
+on:
+  push:
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  identity-tests:
+    name: Identity service tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      valkey:
+        image: valkey/valkey:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      VALKEY_TEST_URL: redis://localhost:6379
+      VALKEY_URL: redis://localhost:6379
+      NODE_ENV: test
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci?schema=identity
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install workspace dependencies
+        run: npx --yes pnpm@9.15.0 install --frozen-lockfile
+      - name: Check formatting
+        run: npx prettier --check --ignore-unknown services/identity
+      - name: Check Prisma schema
+        working-directory: services/identity
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci?schema=identity
+        run: npm run db:validate
+      - name: Generate database client
+        working-directory: services/identity
+        run: npm run db:generate
+      - name: Check TypeScript
+        working-directory: services/identity
+        run: npm run typecheck
+      - name: Apply migrations
+        working-directory: services/identity
+        run: npm run db:deploy
+      - name: Seed development fixtures and default rules
+        working-directory: services/identity
+        run: npm run db:seed
+      - name: Test database and Valkey integration
+        working-directory: services/identity
+        run: npm run test:db
+      - name: Run identity tests
+        working-directory: services/identity
+        run: npm test
