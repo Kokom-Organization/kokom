@@ -119,3 +119,24 @@ jobs:
       - name: Typecheck event-service
         working-directory: services/event
         run: npm run typecheck
+
+  web-groups:
+    name: Web group pages checks (M2-GRP-01)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install workspace dependencies
+        run: npx --yes pnpm@9.15.0 install --frozen-lockfile
+      - name: Check formatting (apps/web)
+        run: npx prettier --check --ignore-unknown apps/web
+      - name: Typecheck & build web app
+        run: npx --yes pnpm@9.15.0 --filter @kokom/web build
+      - name: Test fake group API
+        run: npx --yes pnpm@9.15.0 --filter @kokom/web test
