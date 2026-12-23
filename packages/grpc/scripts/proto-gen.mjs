@@ -28,9 +28,9 @@ if (protoFiles.length === 0) {
   console.log('No .proto files found in proto/ yet.');
   console.log('Expected contract locations (Kokom spec section 7):');
   console.log('  - proto/identity/v1/identity.proto (owner: M1)');
-  console.log('  - proto/group/v1/group.proto       (owner: M2, draft in services/group/contracts/group.proto)');
+  console.log('  - proto/group/v1/group.proto       (owner: M2)');
   console.log('  - proto/call/v1/call.proto         (owner: M3)');
-  console.log('Once merged into proto/, re-run: npm run proto:gen --workspace=@kokom/grpc');
+  console.log('Once merged into proto/, re-run: pnpm --filter @kokom/grpc proto:gen');
   process.exit(0);
 }
 

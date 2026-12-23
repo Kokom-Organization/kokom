@@ -15,7 +15,7 @@ import {
 } from '../src/index.ts';
 
 const groupProtoPath = fileURLToPath(
-  new URL('../../../services/group/contracts/group.proto', import.meta.url),
+  new URL('../../../proto/group/v1/group.proto', import.meta.url),
 );
 
 test('mapGrpcError matches Kokom section 7 contract', () => {
