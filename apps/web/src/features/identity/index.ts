@@ -1,4 +1,5 @@
 export { createFakeIdentityApi } from './api.ts';
+export { createHttpIdentityApi, type HttpIdentityApiOptions } from './http-api.ts';
 export { IdentityApiProvider, useIdentityApi } from './context.tsx';
 export {
   DEFAULT_DEMO_PASSWORD,

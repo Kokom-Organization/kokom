@@ -3,6 +3,7 @@ export type ErrorCode =
   | 'UNAUTHORIZED'
   | 'FORBIDDEN'
   | 'NOT_FOUND'
+  | 'CONFLICT'
   | 'RULE_VIOLATION'
   | 'FEATURE_DISABLED'
   | 'RATE_LIMITED'
