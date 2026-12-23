@@ -56,4 +56,6 @@ if (result.status !== 0) {
   process.exit(result.status ?? 1);
 }
 
-console.log(`Generated TypeScript definitions for ${protoFiles.length} proto file(s) in ${outputDir}`);
+console.log(
+  `Generated TypeScript definitions for ${protoFiles.length} proto file(s) in ${outputDir}`,
+);

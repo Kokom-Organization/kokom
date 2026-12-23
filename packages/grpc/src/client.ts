@@ -106,7 +106,9 @@ export function createGrpcClient(options: GrpcClientFactoryOptions) {
   ): Promise<TResponse> {
     const fn = rawClient[method];
     if (typeof fn !== 'function') {
-      return Promise.reject(new Error(`gRPC method "${method}" not found on ${options.serviceName}`));
+      return Promise.reject(
+        new Error(`gRPC method "${method}" not found on ${options.serviceName}`),
+      );
     }
     const metadata = buildCallMetadata(meta);
     const callOptions: grpc.CallOptions = {
