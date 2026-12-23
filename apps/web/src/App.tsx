@@ -1,9 +1,15 @@
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { BrowserRouter, NavLink, Navigate, useRoutes } from 'react-router-dom';
-import { createFakeEventApi, EventApiProvider, eventRoutes } from './features/events/index.ts';
+import {
+  createFakeEventApi,
+  createHttpEventApi,
+  EventApiProvider,
+  eventRoutes,
+} from './features/events/index.ts';
 import {
   createFakeGroupApi,
+  createHttpGroupApi,
   DUMMY_GROUP_IDS,
   DUMMY_USERS,
   GroupApiProvider,
@@ -11,6 +17,10 @@ import {
 } from './features/groups/index.ts';
 import './features/groups/groups.css';
 import './features/events/events.css';
+
+const API_MODE = import.meta.env.VITE_API_MODE === 'real' ? 'real' : 'fake';
+const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL || 'http://localhost:8080';
+const INITIAL_TOKEN = import.meta.env.VITE_ACCESS_TOKEN || '';
 
 function AppRoutes() {
   return useRoutes([
@@ -23,16 +33,39 @@ function AppRoutes() {
 
 function PreviewShell() {
   const queryClient = useQueryClient();
-  const groupApi = useMemo(() => createFakeGroupApi(), []);
-  const eventApi = useMemo(
-    () => createFakeEventApi({ getCurrentUser: () => groupApi.getCurrentUser() }),
-    [groupApi],
-  );
+  const tokenRef = useRef<string>(INITIAL_TOKEN);
+  const [tokenInput, setTokenInput] = useState(INITIAL_TOKEN);
   const [currentUserId, setCurrentUserId] = useState(DUMMY_USERS[0].id);
 
+  const fakeGroupApi = useMemo(() => createFakeGroupApi(), []);
+  const groupApi = useMemo(() => {
+    if (API_MODE === 'real') {
+      return createHttpGroupApi({
+        baseUrl: GATEWAY_URL,
+        getAccessToken: () => tokenRef.current || null,
+      });
+    }
+    return fakeGroupApi;
+  }, [fakeGroupApi]);
+
+  const eventApi = useMemo(() => {
+    if (API_MODE === 'real') {
+      return createHttpEventApi({
+        baseUrl: GATEWAY_URL,
+        getAccessToken: () => tokenRef.current || null,
+      });
+    }
+    return createFakeEventApi({ getCurrentUser: () => fakeGroupApi.getCurrentUser() });
+  }, [fakeGroupApi]);
+
   function handleUserChange(userId: string) {
-    groupApi.setCurrentUser(userId);
+    fakeGroupApi.setCurrentUser(userId);
     setCurrentUserId(userId);
+    void queryClient.invalidateQueries();
+  }
+
+  function handleTokenSave() {
+    tokenRef.current = tokenInput.trim();
     void queryClient.invalidateQueries();
   }
 
@@ -42,7 +75,7 @@ function PreviewShell() {
         <div className="kg-shell">
           <header className="kg-header">
             <NavLink to="/groups" className="kg-brand">
-              Kokom (M2 Web Preview)
+              Kokom ({API_MODE === 'real' ? 'Live Gateway' : 'M2 Web Preview'})
             </NavLink>
             <nav className="kg-nav">
               <NavLink to="/groups">Groups</NavLink>
@@ -51,19 +84,33 @@ function PreviewShell() {
               <NavLink to="/notifications">Notifications</NavLink>
               <NavLink to="/admin/groups">Admin Groups</NavLink>
             </nav>
-            <div className="kg-user-switch">
-              <span>Demo user:</span>
-              <select
-                value={currentUserId}
-                onChange={(event) => handleUserChange(event.target.value)}
-              >
-                {DUMMY_USERS.map((user) => (
-                  <option key={user.id} value={user.id}>
-                    {user.name} ({user.role})
-                  </option>
-                ))}
-              </select>
-            </div>
+            {API_MODE === 'real' ? (
+              <div className="kg-user-switch">
+                <input
+                  type="password"
+                  placeholder="Paste RS256 Bearer JWT..."
+                  value={tokenInput}
+                  onChange={(event) => setTokenInput(event.target.value)}
+                />
+                <button type="button" className="kg-btn kg-btn-secondary" onClick={handleTokenSave}>
+                  Apply
+                </button>
+              </div>
+            ) : (
+              <div className="kg-user-switch">
+                <span>Demo user:</span>
+                <select
+                  value={currentUserId}
+                  onChange={(event) => handleUserChange(event.target.value)}
+                >
+                  {DUMMY_USERS.map((user) => (
+                    <option key={user.id} value={user.id}>
+                      {user.name} ({user.role})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </header>
           <main className="kg-main">
             <AppRoutes />

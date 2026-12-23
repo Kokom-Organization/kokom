@@ -1,4 +1,10 @@
 export { createFakeGroupApi, type FakeGroupApiOptions } from './api.ts';
+export {
+  createHttpGroupApi,
+  uploadPhotoToPresignedUrl,
+  type HttpGroupApiOptions,
+} from './http-api.ts';
+export { decodeJwtUser, requestJson, type HttpClientOptions } from './http-client.ts';
 export { GroupApiProvider, useGroupApi } from './context.tsx';
 export { DUMMY_GROUP_IDS, DUMMY_USER_IDS, DUMMY_USERS } from './dummy-data.ts';
 export { groupRoutes } from './routes.tsx';
