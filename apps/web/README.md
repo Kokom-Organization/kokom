@@ -30,5 +30,16 @@ pnpm --filter @kokom/web lint
 ### Integrating with M3's shell (`M3-SH-01`) & real APIs (`M2-INT-01`)
 
 1. Import `groupRoutes`, `GroupApiProvider`, and `features/groups/groups.css` from `src/features/groups/index.ts`.
-2. Mount `groupRoutes` inside the shared React Router config.
-3. Replace `createFakeGroupApi()` with an OpenAPI HTTP client targeting the gateway (`http://localhost:8080`) in `M2-INT-01` — no page components need changes.
+2. Import `eventRoutes`, `EventApiProvider`, and `features/events/events.css` from `src/features/events/index.ts`.
+3. Mount `groupRoutes` and `eventRoutes` inside the shared React Router config.
+4. Replace `createFakeGroupApi()` / `createFakeEventApi()` with OpenAPI HTTP clients targeting the gateway (`http://localhost:8080`) in `M2-INT-01` — no page components need changes.
+
+## M2-EVT-01 (Event Service Pages with Dummy Data)
+
+All event-service pages live in the isolated `src/features/events/` folder:
+
+| Route                    | Page              | Purpose                                                                                                                    |
+| ------------------------ | ----------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `/groups/:id/events`     | `EventListPage`   | List events, filter (All/Upcoming/Canceled), RSVP counts, `feature.events` toggle                                          |
+| `/groups/:id/events/new` | `CreateEventPage` | Create event (title, date/time, place, description)                                                                        |
+| `/events/:id`            | `EventDetailPage` | Details, creator-only edit & cancel, interactive RSVP cards (YES/NO/MAYBE), Call the Group button (`feature.calls` toggle) |
