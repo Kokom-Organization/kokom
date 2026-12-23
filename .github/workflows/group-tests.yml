@@ -119,6 +119,14 @@ jobs:
       - name: Typecheck event-service
         working-directory: services/event
         run: npm run typecheck
+      - name: Run event unit, API, and reminder tests
+        working-directory: services/event
+        run: npm test
+      - name: Run event PostgreSQL integration tests
+        working-directory: services/event
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci?schema=event
+        run: npm run test:db
 
   web-groups:
     name: Web group pages checks (M2-GRP-01)
