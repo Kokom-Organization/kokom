@@ -34,3 +34,6 @@ pnpm --filter @kokom/event db:seed     # dev only; refuses production
 - `contracts/call.proto` is a verbatim consumer snapshot of Kokom v0.3 Section 7; switch `src/clients/call.client.ts` to `proto/call/v1/call.proto` (and copy it in `Dockerfile`) once M3 merges it.
 - Reminder bearer tokens are kept strictly in memory (never written to PostgreSQL or Valkey), matching M3's `expense-service` notification pattern.
 - **Docker**: Multi-stage `node:24-alpine` image (`USER node`, OpenSSL for Prisma), exposes `4004` & `5004`, single start command `node src/main.ts`.
+- **TLS env vars (production)**: `GRPC_TLS_ENABLED=true`, `GRPC_KEY_FILE`, `GRPC_CERT_FILE`, `GRPC_CA_FILE`, `AUTH_ALLOW_TEST_KEY=false`.
+- **Host sizing targets (Section 17.1 #12)**: 5,000 users / 500 calls target; reminder jobs run asynchronously on BullMQ (`event-reminders` queue on Valkey).
+- **Owner (Section 17.1 #13)**: **M2**.
