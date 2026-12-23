@@ -12,10 +12,7 @@ export function extractBearerToken(authorization?: string): string | null {
   return parts[1];
 }
 
-export function requireAuth(
-  keys: SigningKeyManager,
-  allowTestKey = false,
-): RequestHandler {
+export function requireAuth(keys: SigningKeyManager, allowTestKey = false): RequestHandler {
   return async (request, response, next) => {
     try {
       const token = extractBearerToken(request.get('authorization'));

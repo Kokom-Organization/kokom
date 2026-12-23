@@ -3,11 +3,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import * as grpc from '@grpc/grpc-js';
 import { loadSync } from '@grpc/proto-loader';
-import {
-  createRulesClient,
-  effectiveRulesCacheKey,
-  RulesError,
-} from '../src/index.ts';
+import { createRulesClient, effectiveRulesCacheKey, RulesError } from '../src/index.ts';
 
 function runMiddleware(middleware, req) {
   return new Promise((resolve) => {
@@ -85,11 +81,17 @@ test('caches rules per scope, invalidates on update, and fails closed on errors'
   assert.equal(unauth.code, 'UNAUTHORIZED');
   assert.equal(unauth.status, 401);
 
-  const disabled = await runMiddleware(client.requireFeature('feature.calls'), { ...reqBase, user });
+  const disabled = await runMiddleware(client.requireFeature('feature.calls'), {
+    ...reqBase,
+    user,
+  });
   assert.equal(disabled.code, 'FEATURE_DISABLED');
   assert.equal(disabled.status, 403);
 
-  const enabled = await runMiddleware(client.requireFeature('feature.location'), { ...reqBase, user });
+  const enabled = await runMiddleware(client.requireFeature('feature.location'), {
+    ...reqBase,
+    user,
+  });
   assert.equal(enabled, undefined);
 });
 

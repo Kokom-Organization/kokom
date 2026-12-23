@@ -64,7 +64,10 @@ interface GrpcIdentityClient extends grpc.Client {
     request: { userId: string },
     metadata: grpc.Metadata,
     options: grpc.CallOptions,
-    callback: (error: grpc.ServiceError | null, response?: { values?: Record<string, string> }) => void,
+    callback: (
+      error: grpc.ServiceError | null,
+      response?: { values?: Record<string, string> },
+    ) => void,
   ): void;
 }
 
@@ -156,7 +159,10 @@ export function createRulesClient(options: RulesClientOptions = {}): RulesClient
           async delByPrefix(prefix) {
             await redisReady;
             if (!redisClient.isReady) return;
-            for await (const keys of redisClient.scanIterator({ MATCH: `${prefix}*`, COUNT: 100 })) {
+            for await (const keys of redisClient.scanIterator({
+              MATCH: `${prefix}*`,
+              COUNT: 100,
+            })) {
               if (Array.isArray(keys) && keys.length > 0) await redisClient.del(keys);
               else if (typeof keys === 'string') await redisClient.del(keys);
             }

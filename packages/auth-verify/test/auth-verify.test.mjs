@@ -3,11 +3,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import test from 'node:test';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
-import {
-  AuthVerifyError,
-  createAuthVerifier,
-  JWKS_CACHE_KEY,
-} from '../src/index.ts';
+import { AuthVerifyError, createAuthVerifier, JWKS_CACHE_KEY } from '../src/index.ts';
 
 async function startJwksServer(jwk) {
   const server = createServer((req, res) => {

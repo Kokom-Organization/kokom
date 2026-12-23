@@ -69,7 +69,10 @@ export function effectiveRulesCacheKey(
   return `rules:eff:${region ?? ''}:${organization ?? ''}`;
 }
 
-export function isValidRuleValue<K extends RuleKey>(key: K, value: unknown): value is RuleValues[K] {
+export function isValidRuleValue<K extends RuleKey>(
+  key: K,
+  value: unknown,
+): value is RuleValues[K] {
   const kind = RULE_KIND[key];
   if (kind === 'boolean') return typeof value === 'boolean';
   if (kind === 'integer') return typeof value === 'number' && Number.isInteger(value) && value >= 0;
