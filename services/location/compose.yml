@@ -1,0 +1,56 @@
+# Development-only independent Location stack (aligned with services/identity/compose.yml).
+services:
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    environment:
+      POSTGRES_USER: location
+      POSTGRES_PASSWORD: local_location_only
+      POSTGRES_DB: location
+    volumes:
+      - location_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U location -d location']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  valkey:
+    image: valkey/valkey:8-alpine
+  migrate:
+    image: kokom-location:local
+    build:
+      context: ../..
+      dockerfile: services/location/Dockerfile
+    command: ['node_modules/.bin/prisma', 'migrate', 'deploy']
+    environment:
+      DATABASE_URL: postgresql://location:local_location_only@postgres:5432/location?schema=location
+    depends_on:
+      postgres:
+        condition: service_healthy
+  location:
+    image: kokom-location:local
+    build:
+      context: ../..
+      dockerfile: services/location/Dockerfile
+    ports:
+      - '127.0.0.1:4002:4002'
+      - '127.0.0.1:5002:5002'
+    environment:
+      SERVICE_NAME: location
+      NODE_ENV: development
+      LOG_LEVEL: info
+      HTTP_PORT: '4002'
+      GRPC_PORT: '5002'
+      GRPC_TLS_ENABLED: 'false'
+      AUTH_ALLOW_TEST_KEY: 'false'
+      DATABASE_URL: postgresql://location:local_location_only@postgres:5432/location?schema=location
+      VALKEY_URL: redis://valkey:6379
+      IDENTITY_JWKS_URL: http://host.docker.internal:4001/.well-known/jwks.json
+      IDENTITY_GRPC_ADDR: host.docker.internal:5001
+      GROUP_GRPC_ADDR: host.docker.internal:5003
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      valkey:
+        condition: service_started
+volumes:
+  location_data:

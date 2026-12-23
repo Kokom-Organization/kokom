@@ -1,6 +1,6 @@
 {
   "name": "@kokom/location",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -11,12 +11,32 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
-    "build": "prisma generate"
+    "dev": "node --env-file-if-exists=.env --watch src/main.ts",
+    "start": "node --env-file-if-exists=.env src/main.ts",
+    "build": "prisma generate && tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
-    "@prisma/client": "6.19.0"
+    "@grpc/grpc-js": "^1.14.7",
+    "@grpc/proto-loader": "^0.8.1",
+    "@kokom/auth-verify": "workspace:*",
+    "@kokom/grpc": "workspace:*",
+    "@kokom/rules": "workspace:*",
+    "@prisma/client": "6.19.0",
+    "express": "5",
+    "grpc-health-check": "^2.1.0",
+    "pino": "^10.4.0",
+    "redis": "^6.4.0",
+    "socket.io": "^4.8.4",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
-    "prisma": "6.19.0"
+    "@types/express": "5",
+    "@types/node": "24",
+    "jose": "^6.3.1",
+    "prisma": "6.19.0",
+    "socket.io-client": "^4.8.4",
+    "typescript": "5.6.3"
   }
 }
