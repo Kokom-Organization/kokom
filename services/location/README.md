@@ -1,12 +1,22 @@
-# Location service (M1-SH-01 schema & contracts)
+# Location service (`M1-LOC-02`)
 
-Owns live location sharing and one-time pins on HTTP `:4002` and gRPC `:5002` (standard gRPC
-health service only in v1 — no business RPCs).
+Implements live location sharing, one-time pins, expiry cleanup, and Socket.IO live fan-out on
+HTTP `:4002`, WebSocket `/ws/location?groupId=<uuid>`, and gRPC health `:5002`.
 
-## Included in M1-SH-01
+## Quick start
 
-- `prisma/schema.prisma` & `prisma/migrations/202612220001_initial/migration.sql` (`location_shares`, `pins`)
-- `contracts/openapi-location.yaml` (draft OpenAPI section for `openapi/openapi.yaml`)
-- `.env.example` with contract environment variables
+```powershell
+pnpm --filter @kokom/location build
+pnpm --filter @kokom/location test
+pnpm --filter @kokom/location dev
+```
 
-Service implementation continues in `M1-LOC-02`.
+Uses:
+
+- `@kokom/auth-verify` (JWKS cached in memory + Valkey `jwks:public`)
+- `@kokom/rules` (`feature.location`, Valkey `rules.updated` pub/sub invalidation)
+- `@kokom/grpc` (`GroupService/IsMember` + standard gRPC health server)
+- Valkey channel `location:{groupId}` for cross-replica Socket.IO fan-out
+
+Without `DATABASE_URL` in development, it starts with an in-memory repository for quick local
+testing. With `DATABASE_URL`, it persists to PostgreSQL (`?schema=location`) via Prisma `6.19.0`.

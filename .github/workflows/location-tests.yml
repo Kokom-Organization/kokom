@@ -11,12 +11,12 @@ permissions:
 
 jobs:
   location-tests:
-    name: Location schema and migration checks
+    name: Location service tests
     runs-on: ubuntu-latest
     timeout-minutes: 5
     services:
       postgres:
-        image: postgres:17
+        image: postgis/postgis:16-3.4-alpine
         env:
           POSTGRES_USER: ci
           POSTGRES_PASSWORD: ci
@@ -48,6 +48,15 @@ jobs:
         env:
           DATABASE_URL: postgresql://ci:ci@localhost:5432/ci?schema=location
         run: npm run db:validate
+      - name: Generate database client
+        working-directory: services/location
+        run: npm run db:generate
+      - name: Check TypeScript
+        working-directory: services/location
+        run: npm run typecheck
       - name: Apply migrations
         working-directory: services/location
         run: npm run db:deploy
+      - name: Run location tests
+        working-directory: services/location
+        run: npm test
