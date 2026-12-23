@@ -15,10 +15,7 @@ test('defaults to the assigned ports and rejects unsafe production or TLS config
   assert.equal(config.REFRESH_TOKEN_TTL_DAYS, 7);
   assert.throws(() => loadConfig({ HTTP_PORT: '70000' }), /HTTP_PORT/);
   assert.throws(() => loadConfig({ NODE_ENV: 'production' }), /production requires/);
-  assert.throws(
-    () => loadConfig({ GRPC_TLS_ENABLED: 'true' }),
-    /GRPC_KEY_FILE, GRPC_CERT_FILE/,
-  );
+  assert.throws(() => loadConfig({ GRPC_TLS_ENABLED: 'true' }), /GRPC_KEY_FILE, GRPC_CERT_FILE/);
   // Empty optional values loaded from .env should be treated as unset when TLS is off.
   const fromDotEnv = loadConfig({
     GRPC_TLS_ENABLED: 'false',

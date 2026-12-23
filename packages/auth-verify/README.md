@@ -20,7 +20,10 @@ const auth = createAuthVerifier({ jwksUrl: process.env.IDENTITY_JWKS_URL });
 await auth.warmup();
 
 const verifyToken = auth.createGrpcTokenVerifier();
-const handler = wrapUnaryHandler(async (req, ctx) => {
-  // ctx.actor = { id, role, region?, organization?, authorization }
-}, { verifyToken });
+const handler = wrapUnaryHandler(
+  async (req, ctx) => {
+    // ctx.actor = { id, role, region?, organization?, authorization }
+  },
+  { verifyToken },
+);
 ```

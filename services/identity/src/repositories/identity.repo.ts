@@ -82,16 +82,15 @@ export interface IdentityRepository {
   listActiveSigningKeys(): Promise<SigningKeyEntity[]>;
 
   // Rules & history
-  listRulesForScopes(
-    region: string | null,
-    organization: string | null,
-  ): Promise<RuleEntity[]>;
+  listRulesForScopes(region: string | null, organization: string | null): Promise<RuleEntity[]>;
   listRules(
     limit: number,
     cursor?: string,
     filter?: { scope?: RuleScope; scopeValue?: string },
   ): Promise<PageResult<RuleEntity>>;
-  upsertRuleWithHistory(input: UpsertRuleInput): Promise<{ rule: RuleEntity; history: RuleHistoryEntity }>;
+  upsertRuleWithHistory(
+    input: UpsertRuleInput,
+  ): Promise<{ rule: RuleEntity; history: RuleHistoryEntity }>;
   listRuleHistory(
     limit: number,
     cursor?: string,
@@ -100,7 +99,11 @@ export interface IdentityRepository {
 
   // Reports
   createReport(input: CreateReportInput): Promise<ReportEntity>;
-  listReports(limit: number, cursor?: string, status?: ReportStatus): Promise<PageResult<ReportEntity>>;
+  listReports(
+    limit: number,
+    cursor?: string,
+    status?: ReportStatus,
+  ): Promise<PageResult<ReportEntity>>;
   updateReportStatus(id: string, status: ReportStatus): Promise<ReportEntity>;
 
   // Audit logs

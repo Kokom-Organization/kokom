@@ -51,10 +51,7 @@ export interface RulesService {
   onRulesUpdated(listener: RulesUpdatedListener): () => void;
 }
 
-export function createRulesService(
-  repo: IdentityRepository,
-  cache: IdentityCache,
-): RulesService {
+export function createRulesService(repo: IdentityRepository, cache: IdentityCache): RulesService {
   const listeners = new Set<RulesUpdatedListener>();
 
   async function resolveEffectiveRules(
@@ -115,10 +112,7 @@ export function createRulesService(
       }
       const normalizedScopeValue = input.scope === 'GLOBAL' ? '' : input.scopeValue.trim();
       if (input.scope !== 'GLOBAL' && !normalizedScopeValue) {
-        throw new AppError(
-          'VALIDATION_FAILED',
-          `scopeValue is required for ${input.scope} scope`,
-        );
+        throw new AppError('VALIDATION_FAILED', `scopeValue is required for ${input.scope} scope`);
       }
 
       const { rule } = await repo.upsertRuleWithHistory({

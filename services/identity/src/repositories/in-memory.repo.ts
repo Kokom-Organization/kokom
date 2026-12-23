@@ -184,7 +184,8 @@ export function createInMemoryIdentityRepository(seedDefaultRules = true): Ident
       const filtered = [...rules.values()]
         .filter((rule) => {
           if (filter?.scope && rule.scope !== filter.scope) return false;
-          if (filter?.scopeValue !== undefined && rule.scopeValue !== filter.scopeValue) return false;
+          if (filter?.scopeValue !== undefined && rule.scopeValue !== filter.scopeValue)
+            return false;
           return true;
         })
         .sort(
@@ -239,7 +240,9 @@ export function createInMemoryIdentityRepository(seedDefaultRules = true): Ident
       return { rule, history };
     },
     async listRuleHistory(limit, cursor, ruleId) {
-      const filtered = ruleId ? ruleHistory.filter((entry) => entry.ruleId === ruleId) : ruleHistory;
+      const filtered = ruleId
+        ? ruleHistory.filter((entry) => entry.ruleId === ruleId)
+        : ruleHistory;
       return paginate(filtered, limit, cursor);
     },
     async createReport(input) {

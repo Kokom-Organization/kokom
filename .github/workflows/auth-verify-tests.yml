@@ -1,0 +1,34 @@
+name: Auth-verify tests
+
+on:
+  push:
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  auth-verify-tests:
+    name: '@kokom/auth-verify tests'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install workspace dependencies
+        run: npx --yes pnpm@9.15.0 install --frozen-lockfile
+      - name: Check formatting
+        run: npx prettier --check --ignore-unknown packages/auth-verify
+      - name: Check TypeScript
+        working-directory: packages/auth-verify
+        run: npm run typecheck
+      - name: Run auth-verify tests
+        working-directory: packages/auth-verify
+        run: npm test

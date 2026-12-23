@@ -18,7 +18,11 @@ export interface AdminService {
     targetId: string;
     reason: string;
   }): Promise<ReportDto>;
-  listReports(limit: number, cursor?: string, status?: ReportStatus): Promise<PageResult<ReportDto>>;
+  listReports(
+    limit: number,
+    cursor?: string,
+    status?: ReportStatus,
+  ): Promise<PageResult<ReportDto>>;
   updateReportStatus(actorId: string, reportId: string, status: ReportStatus): Promise<ReportDto>;
   listUsers(limit: number, cursor?: string): Promise<PageResult<PublicUserDto>>;
   suspendUser(actorId: string, targetUserId: string): Promise<void>;
@@ -26,10 +30,7 @@ export interface AdminService {
   listAuditLogs(limit: number, cursor?: string): Promise<PageResult<AuditLogDto>>;
 }
 
-export function createAdminService(
-  repo: IdentityRepository,
-  cache: IdentityCache,
-): AdminService {
+export function createAdminService(repo: IdentityRepository, cache: IdentityCache): AdminService {
   return {
     async createReport(input) {
       const report = await repo.createReport(input);

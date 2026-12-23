@@ -3,12 +3,7 @@ import { jwtVerify } from 'jose';
 import type { JWTVerifyGetKey } from 'jose';
 import { cachedJwks } from './jwks.ts';
 import { AuthVerifyError } from './types.ts';
-import type {
-  AuthenticatedUser,
-  GrpcVerifiedActor,
-  PublicKeyStore,
-  Role,
-} from './types.ts';
+import type { AuthenticatedUser, GrpcVerifiedActor, PublicKeyStore, Role } from './types.ts';
 
 export {
   cachedJwks,
@@ -58,8 +53,7 @@ export function extractBearerToken(authorization?: string): string | null {
 
 export function createAuthVerifier(options: AuthVerifierOptions = {}): AuthVerifier {
   const issuer = options.issuer ?? DEFAULT_JWT_ISSUER;
-  const allowTestKey =
-    options.allowTestKey ?? process.env.AUTH_ALLOW_TEST_KEY === 'true';
+  const allowTestKey = options.allowTestKey ?? process.env.AUTH_ALLOW_TEST_KEY === 'true';
   const testPrefixes = options.testKeyPrefixes ?? DEFAULT_TEST_KEY_PREFIXES;
 
   const remoteJwks = options.getKey
