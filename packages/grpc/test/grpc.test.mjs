@@ -104,12 +104,18 @@ test('server and client round-trip GroupService with token forwarding and error 
   assert.equal(seenRequestId, 'req-abc');
 
   await assert.rejects(
-    client.call('isMember', { groupId: 'missing', userId: 'user-1' }, { authorization: 'Bearer good-token' }),
-    (error) => error instanceof GrpcClientError && error.code === 'NOT_FOUND' && error.httpStatus === 404,
+    client.call(
+      'isMember',
+      { groupId: 'missing', userId: 'user-1' },
+      { authorization: 'Bearer good-token' },
+    ),
+    (error) =>
+      error instanceof GrpcClientError && error.code === 'NOT_FOUND' && error.httpStatus === 404,
   );
 
   await assert.rejects(
     client.call('isMember', { groupId: 'g-1', userId: 'user-1' }, { authorization: 'Bearer bad' }),
-    (error) => error instanceof GrpcClientError && error.code === 'UNAUTHORIZED' && error.httpStatus === 401,
+    (error) =>
+      error instanceof GrpcClientError && error.code === 'UNAUTHORIZED' && error.httpStatus === 401,
   );
 });

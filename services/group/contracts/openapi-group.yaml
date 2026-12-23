@@ -90,7 +90,18 @@ components:
         createdAt: { type: string, format: date-time }
     Photo:
       type: object
-      required: [id, groupId, uploaderId, objectKey, thumbnailKey, mimeType, sizeBytes, deletedAt, createdAt]
+      required:
+        [
+          id,
+          groupId,
+          uploaderId,
+          objectKey,
+          thumbnailKey,
+          mimeType,
+          sizeBytes,
+          deletedAt,
+          createdAt,
+        ]
       properties:
         id: { type: string, format: uuid }
         groupId: { type: string, format: uuid }

@@ -1,0 +1,155 @@
+import { createAuthVerifier } from '@kokom/auth-verify';
+import { createRulesClient } from '@kokom/rules';
+import { PrismaClient } from '@prisma/client';
+import type { Server } from 'node:http';
+import { loadConfig } from './config.ts';
+import { createLogger } from './adapters/common.ts';
+import { createValkeyStore } from './cache/valkey.ts';
+import { createIdentityClient } from './clients/identity.client.ts';
+import { createMailer } from './clients/mailer.ts';
+import { createGroupRepository } from './repositories/group.repo.ts';
+import { createInviteRepository } from './repositories/invite.repo.ts';
+import { createNotificationRepository } from './repositories/notification.repo.ts';
+import { createGroupService } from './services/group.service.ts';
+import { createInviteService } from './services/invite.service.ts';
+import { createNotificationService } from './services/notification.service.ts';
+import { createApp } from './app.ts';
+import { buildGroupGrpcServer } from './grpc/server.ts';
+
+// Section 11 start order:
+// env -> logger -> Prisma -> Valkey -> public key -> HTTP app -> gRPC server
+async function bootstrap() {
+  // 1. Validate environment variables.
+  const config = loadConfig(process.env);
+
+  // 2. Initialize structured JSON logger.
+  const logger = createLogger(config.SERVICE_NAME, config.LOG_LEVEL);
+
+  // 3. Connect Prisma to PostgreSQL (group schema).
+  const prisma = new PrismaClient();
+  await prisma.$connect();
+
+  // 4. Connect Valkey cache + rules.updated pub/sub subscriber.
+  const valkey = createValkeyStore(config.VALKEY_URL, logger);
+  await valkey.connect();
+
+  // 5. Build Identity client, @kokom/auth-verify, @kokom/rules, and Mailer.
+  const identityClient = createIdentityClient({
+    address: config.IDENTITY_GRPC_ADDR,
+    tlsEnabled: config.GRPC_TLS_ENABLED,
+    caFile: config.GRPC_CA_FILE,
+  });
+
+  const auth = createAuthVerifier({
+    jwksUrl: config.IDENTITY_JWKS_URL,
+    allowTestKey: config.AUTH_ALLOW_TEST_KEY,
+    keyStore: valkey.keyStore,
+  });
+  await auth.warmup().catch(() => {
+    logger.warn(
+      { event: 'identity_keys_unavailable' },
+      'Identity JWKS warmup failed; will retry on demand',
+    );
+  });
+
+  const rules = createRulesClient({
+    cacheStore: valkey.rulesCacheStore,
+    fetchEffectiveRules: (userId, authorization) =>
+      identityClient.getEffectiveRules(userId, { authorization: authorization ?? '' }),
+  });
+  // Reuse the single Valkey subscriber connection so rules.updated clears both
+  // @kokom/rules's L1 memory cache and Valkey rules:eff:* entries immediately.
+  const unsubscribeRules = valkey.onRulesUpdated(() => rules.invalidate());
+
+  const mailer = createMailer(
+    {
+      host: config.SMTP_HOST,
+      port: config.SMTP_PORT,
+      from: config.SMTP_FROM,
+    },
+    logger,
+  );
+
+  // Wire repositories -> services.
+  const groupRepo = createGroupRepository(prisma);
+  const inviteRepo = createInviteRepository(prisma);
+  const notificationRepo = createNotificationRepository(prisma);
+
+  const groupService = createGroupService({ groupRepo, cache: valkey, rules });
+  const notificationService = createNotificationService({
+    notificationRepo,
+    groupRepo,
+    identityClient,
+    mailer,
+  });
+  const inviteService = createInviteService({
+    groupRepo,
+    inviteRepo,
+    identityClient,
+    rules,
+    mailer,
+    notifications: notificationService,
+    cache: valkey,
+  });
+
+  // 6. Start Express HTTP server (port 4003).
+  const app = createApp({
+    serviceName: config.SERVICE_NAME,
+    logger,
+    auth,
+    groupService,
+    inviteService,
+    notificationService,
+  });
+
+  const httpServer = await new Promise<Server>((resolve, reject) => {
+    const server = app.listen(config.HTTP_PORT, '0.0.0.0', () => resolve(server));
+    server.once('error', reject);
+  });
+  logger.info({ event: 'http_started', port: config.HTTP_PORT }, 'HTTP server listening');
+
+  // 7. Start gRPC server (port 5003).
+  const grpcServer = buildGroupGrpcServer({
+    serviceName: config.SERVICE_NAME,
+    tlsEnabled: config.GRPC_TLS_ENABLED,
+    keyFile: config.GRPC_KEY_FILE,
+    certFile: config.GRPC_CERT_FILE,
+    caFile: config.GRPC_CA_FILE,
+    groupService,
+    notificationService,
+    auth,
+  });
+  const grpcPort = await grpcServer.listen(config.GRPC_PORT, '0.0.0.0');
+  logger.info({ event: 'grpc_started', port: grpcPort }, 'gRPC server listening');
+
+  let stopping = false;
+  async function shutdown(exitCode = 0) {
+    if (stopping) return;
+    stopping = true;
+    const forceTimer = setTimeout(() => process.exit(1), 10_000).unref();
+    unsubscribeRules();
+    await grpcServer.close();
+    await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+    await rules.close();
+    identityClient.close();
+    await valkey.close();
+    await prisma.$disconnect();
+    clearTimeout(forceTimer);
+    process.exitCode = exitCode;
+  }
+
+  process.once('SIGTERM', () => void shutdown(0));
+  process.once('SIGINT', () => void shutdown(0));
+}
+
+bootstrap().catch((error: unknown) => {
+  console.error(
+    JSON.stringify({
+      level: 'error',
+      service: 'group',
+      event: 'startup_failed',
+      message: error instanceof Error ? error.message : 'Unknown error',
+    }),
+  );
+  process.exit(1);
+});

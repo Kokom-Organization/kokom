@@ -45,7 +45,19 @@ components:
               type: string
     Event:
       type: object
-      required: [id, groupId, createdBy, title, description, place, startsAt, canceledAt, createdAt, updatedAt]
+      required:
+        [
+          id,
+          groupId,
+          createdBy,
+          title,
+          description,
+          place,
+          startsAt,
+          canceledAt,
+          createdAt,
+          updatedAt,
+        ]
       properties:
         id: { type: string, format: uuid }
         groupId: { type: string, format: uuid }
