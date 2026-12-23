@@ -186,13 +186,14 @@ export function createRulesClient(options: RulesClientOptions = {}): RulesClient
 
   async function invalidate(region?: string | null, organization?: string | null): Promise<void> {
     if (region === undefined && organization === undefined) {
-      memoryCache.clear();
+      // Clear Valkey before L1 memory so concurrent reads never re-cache stale values.
       await cacheStore?.delByPrefix('rules:eff:');
+      memoryCache.clear();
       return;
     }
     const key = effectiveRulesCacheKey(region, organization);
-    memoryCache.delete(key);
     await cacheStore?.del(key);
+    memoryCache.delete(key);
   }
 
   async function getAll(user: RuleUser, authorization?: string): Promise<Record<string, unknown>> {

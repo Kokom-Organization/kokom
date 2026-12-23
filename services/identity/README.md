@@ -51,11 +51,15 @@ gRPC uses `keepCase: false, defaults: true, arrays: true` and supports `GRPC_TLS
 `GRPC_KEY_FILE` and `GRPC_CERT_FILE` (same as Expense). `GetEffectiveRules` returns JSON-encoded
 values (`"feature.expenses": "true"`).
 
+## Realtime rules push (`/ws/rules`)
+
+Socket.IO is attached at path `/ws/rules` on HTTP port `4001`. Clients pass
+`auth: { accessToken }` (or `Authorization: Bearer <token>`) during the handshake and receive
+`rules.updated` events (`{ key, scope, scopeValue, updatedAt }`) whenever an admin updates a rule
+locally or via the Valkey `rules.updated` pub/sub channel.
+
 ## Pending contract items
 
-- WebSocket `/ws/rules` transport contract (Socket.IO) is pending review in
-  [INTEGRATION-REQUESTS.md](INTEGRATION-REQUESTS.md); rule updates already publish to Valkey
-  channel `rules.updated` and invalidate `rules:eff:*`.
 - `DELETE /api/admin/users/:id` suspends the user, revokes refresh tokens, invalidates cache and
   logs an audit entry until the `DELETED` status schema amendment is approved.
 - Password hashing uses Node's built-in `crypto.scrypt` (salted, timing-safe) to avoid extra native
