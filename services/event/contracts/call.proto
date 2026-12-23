@@ -1,0 +1,21 @@
+// Consumer snapshot copied verbatim from Kokom v0.3 section 7 (CallService).
+// Owner: M3. Switch clients/call.client.ts to proto/call/v1/call.proto once M3 merges it.
+syntax = "proto3";
+
+package kokom.call.v1;
+
+service CallService {
+  rpc StartGroupCall (StartCallRequest) returns (StartCallResponse);
+}
+
+message StartCallRequest {
+  string group_id = 1;
+  string initiator_id = 2;
+  string event_id = 3;
+  bool video = 4;
+}
+
+message StartCallResponse {
+  string call_id = 1;
+  string room_name = 2;
+}
