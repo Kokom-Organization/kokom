@@ -111,23 +111,27 @@ export function createValkeyStore(url: string, logger: Logger): ValkeyStore {
       try {
         await client.connect();
         await subscriber.connect();
-        await subscriber.subscribe(RULES_UPDATED_CHANNEL);
+        // Register handler BEFORE subscribe() so no message can be dropped in between.
         subscriber.on('message', (channel: string) => {
           if (channel !== RULES_UPDATED_CHANNEL) return;
-          // Notify @kokom/rules listeners first so both L1 memory and Valkey caches clear.
-          if (rulesUpdatedListeners.size > 0) {
+          void (async () => {
+            // Delete Valkey rules:eff:* entries FIRST before notifying @kokom/rules
+            // listeners to clear L1 memoryCache; otherwise a concurrent rules.get()
+            // could miss L1, read the stale Valkey value, and re-warm L1 for 10 min.
+            await safeDelByPrefix('rules:eff:');
             for (const listener of rulesUpdatedListeners) {
-              void Promise.resolve(listener()).catch(() => {
+              try {
+                await listener();
+              } catch {
                 logger.warn(
                   { event: 'rules_cache_invalidation_failed' },
                   'Failed to invalidate rules cache',
                 );
-              });
+              }
             }
-            return;
-          }
-          void safeDelByPrefix('rules:eff:');
+          })();
         });
+        await subscriber.subscribe(RULES_UPDATED_CHANNEL);
         ready = true;
       } catch {
         ready = false;

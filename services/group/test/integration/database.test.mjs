@@ -148,7 +148,11 @@ test('Valkey caches group members, JWKS, and invalidates @kokom/rules on rules.u
       return { 'group.maxSize': String(currentMax) };
     },
   });
-  const unsubscribe = valkey.onRulesUpdated(() => rules.invalidate());
+  let invalidatedCount = 0;
+  const unsubscribe = valkey.onRulesUpdated(async () => {
+    invalidatedCount += 1;
+    await rules.invalidate();
+  });
 
   t.after(async () => {
     unsubscribe();
@@ -173,9 +177,17 @@ test('Valkey caches group members, JWKS, and invalidates @kokom/rules on rules.u
   assert.equal(await rules.get(user, 'group.maxSize', 'Bearer ci'), 12);
   assert.equal(fetches, 1);
 
-  // 3. Publishing rules.updated clears both L1 memory cache and Valkey entry.
+  // 3. Publishing rules.updated (same event shape as M1 identity-service) clears Valkey then L1.
   currentMax = 25;
-  await publisher.publish(RULES_UPDATED_CHANNEL, JSON.stringify({ region, organization }));
+  await publisher.publish(
+    RULES_UPDATED_CHANNEL,
+    JSON.stringify({
+      key: 'group.maxSize',
+      scope: 'REGION',
+      scopeValue: region,
+      updatedAt: new Date().toISOString(),
+    }),
+  );
 
   const deadline = Date.now() + 2000;
   let observed = 12;
@@ -184,6 +196,7 @@ test('Valkey caches group members, JWKS, and invalidates @kokom/rules on rules.u
     if (observed === 25) break;
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
+  assert.ok(invalidatedCount >= 1, 'Expected rules.updated listener to fire');
   assert.equal(observed, 25);
   assert.ok(fetches >= 2);
 });
