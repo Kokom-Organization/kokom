@@ -52,3 +52,9 @@ pnpm --filter @kokom/group db:seed     # dev only; refuses production
   - **Object layout**: raw/cleaned originals under `groups/{groupId}/photos/{uuid}.{ext}`; 400px WebP thumbnails under `groups/{groupId}/thumbs/{uuid}.webp`.
   - **Security pipeline**: BullMQ worker (`photo-thumbnails` queue on Valkey) verifies true file magic bytes with `file-type`, auto-orients and strips all EXIF/GPS metadata with `sharp`, overwrites the original with the cleaned buffer, and stores the thumbnail. Disguised/non-image uploads are deleted from MinIO and soft-deleted in PostgreSQL.
 - **Docker**: Multi-stage Alpine image (`USER node`, OpenSSL installed for Prisma), exposes `4003` (HTTP) and `5003` (gRPC), single start command `node src/main.ts`.
+- **Host sizing targets (Section 17.1 #12)**:
+  - Group join flow: **< 2 seconds** (verified in `integration-join-flow.test.mjs`)
+  - 10 MB photo upload: **< 5 seconds on 4G** (presigned direct-to-MinIO PUT + async BullMQ thumbnailing)
+  - Scale target: **5,000 users, 500 concurrent calls**
+- **Owner (Section 17.1 #13)**: **M2** owns `services/group`, `services/event`, and `packages/grpc`.
+- **Rule note**: `group.minSize` is checked against `group.maxSize` on `createGroup` (`minSize > maxSize` rejects invalid rule config) so a creator can create a group before inviting member #2. Confirm with sir if solo groups should be flagged until `minSize` members join.

@@ -22,6 +22,21 @@ function findProtoFiles(dir) {
   return files.sort();
 }
 
+function findTsProtoPlugin() {
+  const binaryName =
+    process.platform === 'win32' ? 'protoc-gen-ts_proto.cmd' : 'protoc-gen-ts_proto';
+  const localCandidates = [
+    resolve(packageRoot, 'node_modules', '.bin', binaryName),
+    resolve(repoRoot, 'node_modules', '.bin', binaryName),
+  ];
+  for (const candidate of localCandidates) {
+    if (existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
 const protoFiles = findProtoFiles(protoRoot);
 
 if (protoFiles.length === 0) {
@@ -37,13 +52,15 @@ if (protoFiles.length === 0) {
 const protocCheck = spawnSync('protoc', ['--version'], { encoding: 'utf8' });
 if (protocCheck.status !== 0) {
   console.error('Found .proto files, but `protoc` is not installed on PATH.');
-  console.error('Install Protocol Buffers compiler (protoc) and ts-proto, then re-run proto:gen.');
+  console.error('Install Protocol Buffers compiler (protoc), then re-run proto:gen.');
   process.exit(1);
 }
 
 mkdirSync(outputDir, { recursive: true });
+const tsProtoPlugin = findTsProtoPlugin();
 const args = [
   `--proto_path=${protoRoot}`,
+  ...(tsProtoPlugin ? [`--plugin=protoc-gen-ts_proto=${tsProtoPlugin}`] : []),
   `--ts_proto_out=${outputDir}`,
   '--ts_proto_opt=outputServices=grpc-js',
   '--ts_proto_opt=esModuleInterop=true',
