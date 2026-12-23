@@ -1,4 +1,5 @@
 export { createFakeEventApi, type FakeEventApiOptions } from './api.ts';
+export { createHttpEventApi } from './http-api.ts';
 export { EventApiProvider, useEventApi } from './context.tsx';
 export { DUMMY_EVENT_IDS } from './dummy-data.ts';
 export { eventRoutes } from './routes.tsx';
