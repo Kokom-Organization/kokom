@@ -1,12 +1,47 @@
 # group-service (M2)
 
-Ports: HTTP **4003**, gRPC **5003**. Schema: `"group"`.
+Ports: HTTP **4003**, gRPC **5003**. PostgreSQL schema: `"group"`.
 
-## Task M2-SH-01 deliverables
+## Status
 
-- `prisma/schema.prisma` and `prisma/migrations/202612210001_initial/migration.sql` — 5 tables (`groups`, `memberships`, `invites`, `notifications`, `photos`) matching `docs/database/template.sql`.
-- `contracts/group.proto` — `kokom.group.v1.GroupService` contract draft matching spec section 7.
-- `contracts/openapi-group.yaml` — OpenAPI 3.0.3 draft covering all group, member, invite, notification, photo, and admin routes from spec section 8.
-- `.env.example` — exact variable names from spec section 5 (no secrets).
+- **`M2-SH-01`** — Schema, migration, OpenAPI draft, and shared `proto/group/v1/group.proto` merged.
+- **`M2-GRP-02`** — Core service complete: groups, memberships, invites, atomic join transaction (`SELECT ... FOR UPDATE` with age & size rules), leave/remove/transfer ownership, admin list/disband, in-app notifications, email via Nodemailer, gRPC `GroupService` (`IsMember`, `ListMembers`, `NotifyMembers` + gRPC health), Valkey cache & `rules.updated` pub/sub invalidation, real `@kokom/auth-verify` & `@kokom/rules`, Dockerfile, dev seed, unit/API/gRPC/concurrency tests, and GitHub Actions CI.
+- **`M2-GRP-03`** — Photo albums (`upload-url`, confirm, list, `download-url`, delete, MinIO presigner, `sharp` thumbnails/EXIF removal, BullMQ worker) pending next task.
 
-HTTP and gRPC server code starts in task **M2-GRP-02** / **M2-GRP-03** once M1 and M3 review this contract task.
+## HTTP routes implemented (`M2-GRP-02`: 16 / 16)
+
+- `GET /health` (public)
+- `POST /api/groups`, `GET /api/groups`, `GET /api/groups/:id`, `PATCH /api/groups/:id`
+- `GET /api/groups/:id/members`, `DELETE /api/groups/:id/members/:userId`
+- `POST /api/groups/:id/leave`, `POST /api/groups/:id/transfer-ownership`
+- `POST /api/groups/:id/invites`, `GET /api/invites/:token`, `POST /api/invites/:token/accept`, `POST /api/invites/:token/decline`
+- `GET /api/notifications`, `POST /api/notifications/:id/read`
+- `GET /api/admin/groups`, `POST /api/admin/groups/:id/disband` (`ADMIN` role)
+
+## gRPC methods (`kokom.group.v1.GroupService`)
+
+- `IsMember(group_id, user_id)`
+- `ListMembers(group_id)`
+- `NotifyMembers(group_id, title, body, exclude_user_ids)`
+- Standard gRPC health service (`grpc.health.v1.Health`)
+
+## Commands (run from repo root)
+
+```bash
+pnpm --filter @kokom/group dev
+pnpm --filter @kokom/group typecheck
+pnpm --filter @kokom/group lint
+pnpm --filter @kokom/group test
+pnpm --filter @kokom/group test:db   # requires PostgreSQL & Valkey
+pnpm --filter @kokom/group db:validate
+pnpm --filter @kokom/group db:generate
+pnpm --filter @kokom/group db:deploy
+pnpm --filter @kokom/group db:seed     # dev only; refuses production
+```
+
+## M4 deployment notes (email & environment)
+
+- Copy `.env.example` and supply values for `DATABASE_URL` (`?schema=group`), `VALKEY_URL`, `IDENTITY_GRPC_ADDR`, `IDENTITY_JWKS_URL`, `GRPC_TLS_ENABLED=true`, `GRPC_KEY_FILE`, `GRPC_CERT_FILE`, `GRPC_CA_FILE` (production), and `AUTH_ALLOW_TEST_KEY=false`.
+- **SMTP / Email**: In development point `SMTP_HOST` / `SMTP_PORT` at Mailpit (`1025`, UI `8025`) with `SMTP_FROM=no-reply@kokom.local`. If `SMTP_HOST` is omitted, in-app notifications still save and email sending is cleanly skipped. For production email, provide an external SMTP relay host/port and verified `SMTP_FROM`.
+- **MinIO** (used starting in `M2-GRP-03`): reserved env vars `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_BUCKET`.
+- **Docker**: Multi-stage Alpine image (`USER node`, OpenSSL installed for Prisma), exposes `4003` (HTTP) and `5003` (gRPC), single start command `node src/main.ts`.
