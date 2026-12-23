@@ -1,0 +1,121 @@
+name: Group, Event & gRPC checks
+
+on:
+  push:
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  proto-check:
+    name: Validate shared proto contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up protoc
+        uses: arduino/setup-protoc@v3
+        with:
+          repo-token: ${{ github.token }}
+      - name: Compile all proto files
+        run: |
+          set -euo pipefail
+          mapfile -t PROTOS < <(find proto -name '*.proto' | sort)
+          if [ "${#PROTOS[@]}" -eq 0 ]; then
+            echo "No .proto files found in proto/"
+            exit 0
+          fi
+          protoc --proto_path=proto --descriptor_set_out=/tmp/kokom.desc "${PROTOS[@]}"
+          echo "Validated ${#PROTOS[@]} proto file(s): ${PROTOS[*]}"
+
+  group-event-grpc:
+    name: Group, Event & @kokom/grpc checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      valkey:
+        image: valkey/valkey:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      VALKEY_TEST_URL: redis://localhost:6379
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install workspace dependencies
+        run: npx --yes pnpm@9.15.0 install --frozen-lockfile
+      - name: Check formatting (M2 folders)
+        run: npx prettier --check --ignore-unknown services/group services/event packages/grpc
+      - name: Typecheck @kokom/grpc
+        run: npx --yes pnpm@9.15.0 --filter @kokom/grpc typecheck
+      - name: Test @kokom/grpc
+        run: npx --yes pnpm@9.15.0 --filter @kokom/grpc test
+      - name: Validate group Prisma schema
+        working-directory: services/group
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci?schema=group
+        run: npm run db:validate
+      - name: Generate group Prisma client
+        working-directory: services/group
+        run: npm run db:generate
+      - name: Typecheck group-service
+        working-directory: services/group
+        run: npm run typecheck
+      - name: Apply group migrations
+        working-directory: services/group
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci?schema=group
+        run: npm run db:deploy
+      - name: Run group unit, API, and gRPC tests
+        working-directory: services/group
+        run: npm test
+      - name: Run group PostgreSQL & Valkey integration tests
+        working-directory: services/group
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci?schema=group
+          VALKEY_TEST_URL: redis://localhost:6379
+        run: npm run test:db
+      - name: Validate event Prisma schema
+        working-directory: services/event
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci?schema=event
+        run: npm run db:validate
+      - name: Generate event Prisma client
+        working-directory: services/event
+        run: npm run db:generate
+      - name: Apply event migrations
+        working-directory: services/event
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci?schema=event
+        run: npm run db:deploy
+      - name: Typecheck event-service
+        working-directory: services/event
+        run: npm run typecheck
