@@ -7,12 +7,19 @@ import { createLogger } from './adapters/common.ts';
 import { createValkeyStore } from './cache/valkey.ts';
 import { createIdentityClient } from './clients/identity.client.ts';
 import { createMailer } from './clients/mailer.ts';
+import { createPhotoStorage } from './clients/storage.ts';
 import { createGroupRepository } from './repositories/group.repo.ts';
 import { createInviteRepository } from './repositories/invite.repo.ts';
 import { createNotificationRepository } from './repositories/notification.repo.ts';
+import { createPhotoRepository } from './repositories/photo.repo.ts';
 import { createGroupService } from './services/group.service.ts';
 import { createInviteService } from './services/invite.service.ts';
 import { createNotificationService } from './services/notification.service.ts';
+import { createPhotoService } from './services/photo.service.ts';
+import {
+  createPhotoThumbnailSystem,
+  type PhotoThumbnailDispatcher,
+} from './workers/photo-thumbnail.worker.ts';
 import { createApp } from './app.ts';
 import { buildGroupGrpcServer } from './grpc/server.ts';
 
@@ -74,6 +81,31 @@ async function bootstrap() {
   const groupRepo = createGroupRepository(prisma);
   const inviteRepo = createInviteRepository(prisma);
   const notificationRepo = createNotificationRepository(prisma);
+  const photoRepo = createPhotoRepository(prisma);
+
+  const storage = createPhotoStorage({
+    endpoint: config.MINIO_ENDPOINT,
+    accessKey: config.MINIO_ACCESS_KEY,
+    secretKey: config.MINIO_SECRET_KEY,
+    bucket: config.MINIO_BUCKET,
+  });
+
+  const thumbnails: PhotoThumbnailDispatcher = storage.configured
+    ? createPhotoThumbnailSystem({
+        valkeyUrl: config.VALKEY_URL,
+        storage,
+        photoRepo,
+        logger,
+      })
+    : {
+        async enqueue() {
+          logger.debug(
+            { event: 'photo_thumbnail_skipped_no_minio' },
+            'MinIO not configured; skipping thumbnail job enqueue',
+          );
+        },
+        async close() {},
+      };
 
   const groupService = createGroupService({ groupRepo, cache: valkey, rules });
   const notificationService = createNotificationService({
@@ -91,6 +123,13 @@ async function bootstrap() {
     notifications: notificationService,
     cache: valkey,
   });
+  const photoService = createPhotoService({
+    groupRepo,
+    photoRepo,
+    storage,
+    thumbnails,
+    rules,
+  });
 
   // 6. Start Express HTTP server (port 4003).
   const app = createApp({
@@ -100,6 +139,7 @@ async function bootstrap() {
     groupService,
     inviteService,
     notificationService,
+    photoService,
   });
 
   const httpServer = await new Promise<Server>((resolve, reject) => {
@@ -130,6 +170,8 @@ async function bootstrap() {
     unsubscribeRules();
     await grpcServer.close();
     await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+    await thumbnails.close();
+    storage.close();
     await rules.close();
     identityClient.close();
     await valkey.close();

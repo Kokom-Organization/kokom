@@ -6,9 +6,9 @@ Ports: HTTP **4003**, gRPC **5003**. PostgreSQL schema: `"group"`.
 
 - **`M2-SH-01`** — Schema, migration, OpenAPI draft, and shared `proto/group/v1/group.proto` merged.
 - **`M2-GRP-02`** — Core service complete: groups, memberships, invites, atomic join transaction (`SELECT ... FOR UPDATE` with age & size rules), leave/remove/transfer ownership, admin list/disband, in-app notifications, email via Nodemailer, gRPC `GroupService` (`IsMember`, `ListMembers`, `NotifyMembers` + gRPC health), Valkey cache & `rules.updated` pub/sub invalidation, real `@kokom/auth-verify` & `@kokom/rules`, Dockerfile, dev seed, unit/API/gRPC/concurrency tests, and GitHub Actions CI.
-- **`M2-GRP-03`** — Photo albums (`upload-url`, confirm, list, `download-url`, delete, MinIO presigner, `sharp` thumbnails/EXIF removal, BullMQ worker) pending next task.
+- **`M2-GRP-03`** — Photo albums complete: all 5 HTTP routes (`upload-url`, confirm, list, `download-url`, delete), MinIO/S3 presigned URLs (`forcePathStyle`), `feature.images`, `media.maxImageBytes` (10 MB) and atomic `media.maxGroupStorageBytes` (1 GB) quota checks, `file-type` magic-byte verification, `sharp` EXIF/GPS stripping + 400px WebP thumbnails, and BullMQ `photo-thumbnails` worker.
 
-## HTTP routes implemented (`M2-GRP-02`: 16 / 16)
+## HTTP routes implemented (`21 / 21`)
 
 - `GET /health` (public)
 - `POST /api/groups`, `GET /api/groups`, `GET /api/groups/:id`, `PATCH /api/groups/:id`
@@ -16,6 +16,8 @@ Ports: HTTP **4003**, gRPC **5003**. PostgreSQL schema: `"group"`.
 - `POST /api/groups/:id/leave`, `POST /api/groups/:id/transfer-ownership`
 - `POST /api/groups/:id/invites`, `GET /api/invites/:token`, `POST /api/invites/:token/accept`, `POST /api/invites/:token/decline`
 - `GET /api/notifications`, `POST /api/notifications/:id/read`
+- `POST /api/groups/:id/photos/upload-url`, `POST /api/groups/:id/photos`, `GET /api/groups/:id/photos`
+- `GET /api/photos/:id/download-url`, `DELETE /api/photos/:id`
 - `GET /api/admin/groups`, `POST /api/admin/groups/:id/disband` (`ADMIN` role)
 
 ## gRPC methods (`kokom.group.v1.GroupService`)
@@ -43,5 +45,10 @@ pnpm --filter @kokom/group db:seed     # dev only; refuses production
 
 - Copy `.env.example` and supply values for `DATABASE_URL` (`?schema=group`), `VALKEY_URL`, `IDENTITY_GRPC_ADDR`, `IDENTITY_JWKS_URL`, `GRPC_TLS_ENABLED=true`, `GRPC_KEY_FILE`, `GRPC_CERT_FILE`, `GRPC_CA_FILE` (production), and `AUTH_ALLOW_TEST_KEY=false`.
 - **SMTP / Email**: In development point `SMTP_HOST` / `SMTP_PORT` at Mailpit (`1025`, UI `8025`) with `SMTP_FROM=no-reply@kokom.local`. If `SMTP_HOST` is omitted, in-app notifications still save and email sending is cleanly skipped. For production email, provide an external SMTP relay host/port and verified `SMTP_FROM`.
-- **MinIO** (used starting in `M2-GRP-03`): reserved env vars `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_BUCKET`.
+- **MinIO / S3 photo storage (Section 17.1 #10)**:
+  - Env vars: `MINIO_ENDPOINT` (e.g. `http://127.0.0.1:9000`), `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_BUCKET` (recommended bucket name: **`kokom-photos`**).
+  - **Access policy**: Keep bucket **private** (no public anonymous read/write). All browser uploads and downloads go exclusively through short-lived presigned URLs issued by `group-service` (`PUT` 5 min, `GET` 15 min) after JWT and membership checks.
+  - **CORS**: Allow `PUT` and `GET` from the gateway origin (`http://localhost:8080` in dev, production domain in prod) with header `Content-Type`.
+  - **Object layout**: raw/cleaned originals under `groups/{groupId}/photos/{uuid}.{ext}`; 400px WebP thumbnails under `groups/{groupId}/thumbs/{uuid}.webp`.
+  - **Security pipeline**: BullMQ worker (`photo-thumbnails` queue on Valkey) verifies true file magic bytes with `file-type`, auto-orients and strips all EXIF/GPS metadata with `sharp`, overwrites the original with the cleaned buffer, and stores the thumbnail. Disguised/non-image uploads are deleted from MinIO and soft-deleted in PostgreSQL.
 - **Docker**: Multi-stage Alpine image (`USER node`, OpenSSL installed for Prisma), exposes `4003` (HTTP) and `5003` (gRPC), single start command `node src/main.ts`.

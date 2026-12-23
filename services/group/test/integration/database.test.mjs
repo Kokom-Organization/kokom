@@ -9,6 +9,7 @@ import { CACHE_KEYS, createValkeyStore, RULES_UPDATED_CHANNEL } from '../../src/
 import { createGroupRepository } from '../../src/repositories/group.repo.ts';
 import { createInviteRepository } from '../../src/repositories/invite.repo.ts';
 import { createNotificationRepository } from '../../src/repositories/notification.repo.ts';
+import { createPhotoRepository } from '../../src/repositories/photo.repo.ts';
 
 const databaseUrl = process.env.DATABASE_URL;
 const valkeyUrl = process.env.VALKEY_TEST_URL ?? process.env.VALKEY_URL;
@@ -24,6 +25,7 @@ test('PostgreSQL enforces atomic maxSize locking, unique owner transfer, and inv
   const groupRepo = createGroupRepository(prisma);
   const inviteRepo = createInviteRepository(prisma);
   const notificationRepo = createNotificationRepository(prisma);
+  const photoRepo = createPhotoRepository(prisma);
 
   const ownerId = randomUUID();
   const bobId = randomUUID();
@@ -32,6 +34,7 @@ test('PostgreSQL enforces atomic maxSize locking, unique owner transfer, and inv
 
   t.after(async () => {
     for (const groupId of createdGroupIds) {
+      await prisma.photo.deleteMany({ where: { groupId } });
       await prisma.notification.deleteMany({ where: { groupId } });
       await prisma.invite.deleteMany({ where: { groupId } });
       await prisma.membership.deleteMany({ where: { groupId } });
@@ -119,7 +122,38 @@ test('PostgreSQL enforces atomic maxSize locking, unique owner transfer, and inv
   const read = await notificationRepo.markRead(listed[0].id, new Date());
   assert.ok(read.readAt);
 
-  // 5. Disband persists disbandedAt.
+  // 5. Photo storage quota enforced atomically inside PostgreSQL transaction.
+  const photo1 = await photoRepo.createPhotoAtomic({
+    groupId: group.id,
+    uploaderId: winnerId,
+    objectKey: `groups/${group.id}/photos/${randomUUID()}.jpg`,
+    mimeType: 'image/jpeg',
+    sizeBytes: 10_485_760,
+    maxGroupStorageBytes: 15_000_000,
+  });
+  assert.equal(photo1.sizeBytes, 10_485_760);
+  await assert.rejects(
+    photoRepo.createPhotoAtomic({
+      groupId: group.id,
+      uploaderId: winnerId,
+      objectKey: `groups/${group.id}/photos/${randomUUID()}.jpg`,
+      mimeType: 'image/jpeg',
+      sizeBytes: 6_000_000,
+      maxGroupStorageBytes: 15_000_000,
+    }),
+    (error) => error.code === 'RULE_VIOLATION',
+  );
+  const updatedPhoto = await photoRepo.setProcessedMetadata(photo1.id, {
+    thumbnailKey: `groups/${group.id}/thumbs/ci.webp`,
+    mimeType: 'image/jpeg',
+    sizeBytes: 8_000_000,
+  });
+  assert.equal(updatedPhoto.sizeBytes, 8_000_000);
+  assert.equal(await photoRepo.sumActiveBytes(group.id), 8_000_000);
+  await photoRepo.softDelete(photo1.id, new Date());
+  assert.equal(await photoRepo.sumActiveBytes(group.id), 0);
+
+  // 6. Disband persists disbandedAt.
   const disbanded = await groupRepo.disbandGroup(group.id, new Date());
   assert.ok(disbanded.disbandedAt);
 });
