@@ -12,6 +12,7 @@ import { createAdminService } from './services/admin.service.ts';
 import { createAuthService } from './services/auth.service.ts';
 import { createRulesService } from './services/rules.service.ts';
 import { createSigningKeyManager } from './services/signing-keys.service.ts';
+import { attachRulesSocket } from './ws/rules-socket.ts';
 
 async function main() {
   const config = loadConfig(process.env);
@@ -90,10 +91,18 @@ async function main() {
   }
 
   grpc.ready();
+  const rulesSocket = attachRulesSocket({
+    httpServer: http,
+    rules,
+    keyManager,
+    allowTestKey: config.AUTH_ALLOW_TEST_KEY,
+    valkeyUrl: config.VALKEY_URL,
+  });
   logger.info(
     {
       httpPort: config.HTTP_PORT,
       grpcPort: grpc.port,
+      wsPath: '/ws/rules',
       kid: keyManager.kid,
       database: Boolean(db),
     },
@@ -106,10 +115,12 @@ async function main() {
     stopping = true;
     const timeout = setTimeout(() => process.exit(1), 10000).unref();
     grpc.close();
-    http.close((error) => {
-      void Promise.allSettled([cache.close(), db?.$disconnect()]).finally(() => {
-        clearTimeout(timeout);
-        if (error) process.exitCode = 1;
+    void rulesSocket.close().finally(() => {
+      http.close((error) => {
+        void Promise.allSettled([cache.close(), db?.$disconnect()]).finally(() => {
+          clearTimeout(timeout);
+          if (error) process.exitCode = 1;
+        });
       });
     });
   };
