@@ -134,6 +134,13 @@ export function GroupDashboardPage() {
           </Link>
         </div>
         <div className="kg-card">
+          <h3>Events</h3>
+          <p className="kg-muted">Plan hangouts, RSVPs, and call the group.</p>
+          <Link to={`/groups/${group.id}/events`} className="kg-btn kg-btn-secondary">
+            Open Events
+          </Link>
+        </div>
+        <div className="kg-card">
           <h3>Notifications</h3>
           <p className="kg-muted">In-app join, photo, and ownership updates.</p>
           <Link to="/notifications" className="kg-btn kg-btn-secondary">
