@@ -153,7 +153,43 @@ test('PostgreSQL enforces atomic maxSize locking, unique owner transfer, and inv
   await photoRepo.softDelete(photo1.id, new Date());
   assert.equal(await photoRepo.sumActiveBytes(group.id), 0);
 
-  // 6. Disband persists disbandedAt.
+  // 6. 5-way simultaneous join burst on a second group (maxSize = 3 -> 2 succeed, 3 RULE_VIOLATION).
+  const burstGroup = await groupRepo.createGroupWithOwner({
+    name: 'CI 5-Way Burst',
+    ownerId,
+    joinedAt: new Date(),
+  });
+  createdGroupIds.push(burstGroup.id);
+  const burstInvA = await inviteRepo.createInvite({
+    groupId: burstGroup.id,
+    token: `ci-burst-a-${randomUUID()}`,
+    createdBy: ownerId,
+    expiresAt: new Date(Date.now() + 3_600_000),
+    maxUses: 10,
+  });
+  const burstInvB = await inviteRepo.createInvite({
+    groupId: burstGroup.id,
+    token: `ci-burst-b-${randomUUID()}`,
+    createdBy: ownerId,
+    expiresAt: new Date(Date.now() + 3_600_000),
+    maxUses: 10,
+  });
+  const burstResults = await Promise.allSettled([
+    groupRepo.acceptInviteAtomic({ token: burstInvA.token, userId: randomUUID(), maxSize: 3, now }),
+    groupRepo.acceptInviteAtomic({ token: burstInvB.token, userId: randomUUID(), maxSize: 3, now }),
+    groupRepo.acceptInviteAtomic({ token: burstInvA.token, userId: randomUUID(), maxSize: 3, now }),
+    groupRepo.acceptInviteAtomic({ token: burstInvB.token, userId: randomUUID(), maxSize: 3, now }),
+    groupRepo.acceptInviteAtomic({ token: burstInvA.token, userId: randomUUID(), maxSize: 3, now }),
+  ]);
+  assert.equal(burstResults.filter((r) => r.status === 'fulfilled').length, 2);
+  assert.equal(
+    burstResults.filter((r) => r.status === 'rejected' && r.reason.code === 'RULE_VIOLATION')
+      .length,
+    3,
+  );
+  assert.equal((await groupRepo.listAllMembers(burstGroup.id)).length, 3);
+
+  // 7. Disband persists disbandedAt.
   const disbanded = await groupRepo.disbandGroup(group.id, new Date());
   assert.ok(disbanded.disbandedAt);
 });
