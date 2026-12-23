@@ -8,14 +8,14 @@ Shared gRPC helpers owned by **M2**.
 - `createGrpcServer()` — creates a gRPC server with standard `grpc-health-check`, supports TLS, and starts as `NOT_SERVING` until `listen()` succeeds.
 - `wrapUnaryHandler()` — extracts `authorization` and `x-request-id`, runs an optional token verifier callback, and converts thrown AppErrors to gRPC status errors.
 - `mapGrpcError()` / `toGrpcStatusError()` — enforces the exact error mapping from spec section 7.
-- `npm run proto:gen` — scans `proto/` for `.proto` files and runs `protoc` with `ts-proto` options to generate TypeScript types in `src/generated/`.
+- `pnpm --filter @kokom/grpc proto:gen` — scans `proto/` for `.proto` files and runs `protoc` with `ts-proto` options to generate TypeScript types in `src/generated/`.
 
 ## Commands
 
 ```bash
-npm run proto:gen --workspace=@kokom/grpc
-npm run typecheck --workspace=@kokom/grpc
-npm test --workspace=@kokom/grpc
+pnpm --filter @kokom/grpc proto:gen
+pnpm --filter @kokom/grpc typecheck
+pnpm --filter @kokom/grpc test
 ```
 
-> Note: `proto/` is a shared folder owned by the whole team. Open a separate shared-file PR to copy `services/group/contracts/group.proto` into `proto/group/v1/group.proto` once M1 and M3 review it.
+> Note: `proto/` is a shared folder owned by the whole team. `proto/group/v1/group.proto` should be reviewed by M1 and M3 in a small shared-file PR per spec section 14.
