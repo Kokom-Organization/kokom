@@ -13,10 +13,12 @@ import {
 import type { GroupService } from './services/group.service.ts';
 import type { InviteService } from './services/invite.service.ts';
 import type { NotificationService } from './services/notification.service.ts';
+import type { PhotoService } from './services/photo.service.ts';
 import { createAdminGroupRoutes } from './http/routes/admin-group.routes.ts';
 import { createGroupRoutes } from './http/routes/group.routes.ts';
 import { createInviteRoutes } from './http/routes/invite.routes.ts';
 import { createNotificationRoutes } from './http/routes/notification.routes.ts';
+import { createPhotoRoutes } from './http/routes/photo.routes.ts';
 
 export type AppDependencies = {
   serviceName: string;
@@ -25,6 +27,7 @@ export type AppDependencies = {
   groupService: GroupService;
   inviteService: InviteService;
   notificationService: NotificationService;
+  photoService?: PhotoService;
   disableRateLimit?: boolean;
 };
 
@@ -55,6 +58,9 @@ export function createApp(deps: AppDependencies) {
   app.use(createGroupRoutes(deps.groupService, deps.auth));
   app.use(createInviteRoutes(deps.inviteService, deps.auth));
   app.use(createNotificationRoutes(deps.notificationService, deps.auth));
+  if (deps.photoService) {
+    app.use(createPhotoRoutes(deps.photoService, deps.auth));
+  }
   app.use(createAdminGroupRoutes(deps.groupService, deps.auth));
 
   app.use((_request, _response, next) => {
