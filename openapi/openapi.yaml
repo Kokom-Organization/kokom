@@ -1,0 +1,147 @@
+openapi: 3.0.3
+info:
+  title: Kokom Gateway API
+  version: 0.1.0
+  description: >-
+    Development gateway on port 8080. Service-owned path definitions are referenced
+    directly so their request and response schemas remain authoritative. Identity
+    and Location Socket.IO endpoints use /ws/rules and /ws/location; see gateway/README.md.
+    Gateway-generated errors use the shared JSON error envelope and X-Request-Id.
+servers:
+  - url: http://localhost:8080
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+paths:
+  /health:
+    get:
+      summary: Gateway process liveness
+      security: []
+      responses:
+        '200':
+          description: Gateway is accepting requests; backend readiness is checked separately.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, service]
+                properties:
+                  status:
+                    type: string
+                    enum: [ok]
+                  service:
+                    type: string
+                    enum: [gateway]
+  /.well-known/jwks.json:
+    $ref: '../services/identity/contracts/openapi-identity.yaml#/paths/~1.well-known~1jwks.json'
+  /api/auth/signup:
+    $ref: '../services/identity/contracts/openapi-identity.yaml#/paths/~1api~1auth~1signup'
+  /api/auth/login:
+    $ref: '../services/identity/contracts/openapi-identity.yaml#/paths/~1api~1auth~1login'
+  /api/auth/refresh:
+    $ref: '../services/identity/contracts/openapi-identity.yaml#/paths/~1api~1auth~1refresh'
+  /api/auth/logout:
+    $ref: '../services/identity/contracts/openapi-identity.yaml#/paths/~1api~1auth~1logout'
+  /api/auth/me:
+    $ref: '../services/identity/contracts/openapi-identity.yaml#/paths/~1api~1auth~1me'
+  /api/users/me:
+    $ref: '../services/identity/contracts/openapi-identity.yaml#/paths/~1api~1users~1me'
+  /api/rules/effective:
+    $ref: '../services/identity/contracts/openapi-identity.yaml#/paths/~1api~1rules~1effective'
+  /api/reports:
+    $ref: '../services/identity/contracts/openapi-identity.yaml#/paths/~1api~1reports'
+  /api/admin/users:
+    $ref: '../services/identity/contracts/openapi-identity.yaml#/paths/~1api~1admin~1users'
+  /api/admin/users/{id}/suspend:
+    $ref: '../services/identity/contracts/openapi-identity.yaml#/paths/~1api~1admin~1users~1{id}~1suspend'
+  /api/admin/users/{id}:
+    $ref: '../services/identity/contracts/openapi-identity.yaml#/paths/~1api~1admin~1users~1{id}'
+  /api/admin/rules:
+    $ref: '../services/identity/contracts/openapi-identity.yaml#/paths/~1api~1admin~1rules'
+  /api/admin/rules/history:
+    $ref: '../services/identity/contracts/openapi-identity.yaml#/paths/~1api~1admin~1rules~1history'
+  /api/admin/reports:
+    $ref: '../services/identity/contracts/openapi-identity.yaml#/paths/~1api~1admin~1reports'
+  /api/admin/reports/{id}:
+    $ref: '../services/identity/contracts/openapi-identity.yaml#/paths/~1api~1admin~1reports~1{id}'
+  /api/admin/audit:
+    $ref: '../services/identity/contracts/openapi-identity.yaml#/paths/~1api~1admin~1audit'
+  /api/groups/{id}/location/share:
+    $ref: '../services/location/contracts/openapi-location.yaml#/paths/~1api~1groups~1{id}~1location~1share'
+  /api/groups/{id}/location:
+    $ref: '../services/location/contracts/openapi-location.yaml#/paths/~1api~1groups~1{id}~1location'
+  /api/groups/{id}/pins:
+    $ref: '../services/location/contracts/openapi-location.yaml#/paths/~1api~1groups~1{id}~1pins'
+  /api/pins/{id}:
+    $ref: '../services/location/contracts/openapi-location.yaml#/paths/~1api~1pins~1{id}'
+  /api/groups:
+    $ref: '../services/group/contracts/openapi-group.yaml#/paths/~1api~1groups'
+  /api/groups/{id}:
+    $ref: '../services/group/contracts/openapi-group.yaml#/paths/~1api~1groups~1{id}'
+  /api/groups/{id}/members:
+    $ref: '../services/group/contracts/openapi-group.yaml#/paths/~1api~1groups~1{id}~1members'
+  /api/groups/{id}/members/{userId}:
+    $ref: '../services/group/contracts/openapi-group.yaml#/paths/~1api~1groups~1{id}~1members~1{userId}'
+  /api/groups/{id}/leave:
+    $ref: '../services/group/contracts/openapi-group.yaml#/paths/~1api~1groups~1{id}~1leave'
+  /api/groups/{id}/transfer-ownership:
+    $ref: '../services/group/contracts/openapi-group.yaml#/paths/~1api~1groups~1{id}~1transfer-ownership'
+  /api/groups/{id}/invites:
+    $ref: '../services/group/contracts/openapi-group.yaml#/paths/~1api~1groups~1{id}~1invites'
+  /api/invites/{token}:
+    $ref: '../services/group/contracts/openapi-group.yaml#/paths/~1api~1invites~1{token}'
+  /api/invites/{token}/accept:
+    $ref: '../services/group/contracts/openapi-group.yaml#/paths/~1api~1invites~1{token}~1accept'
+  /api/invites/{token}/decline:
+    $ref: '../services/group/contracts/openapi-group.yaml#/paths/~1api~1invites~1{token}~1decline'
+  /api/notifications:
+    $ref: '../services/group/contracts/openapi-group.yaml#/paths/~1api~1notifications'
+  /api/notifications/{id}/read:
+    $ref: '../services/group/contracts/openapi-group.yaml#/paths/~1api~1notifications~1{id}~1read'
+  /api/groups/{id}/photos/upload-url:
+    $ref: '../services/group/contracts/openapi-group.yaml#/paths/~1api~1groups~1{id}~1photos~1upload-url'
+  /api/groups/{id}/photos:
+    $ref: '../services/group/contracts/openapi-group.yaml#/paths/~1api~1groups~1{id}~1photos'
+  /api/photos/{id}/download-url:
+    $ref: '../services/group/contracts/openapi-group.yaml#/paths/~1api~1photos~1{id}~1download-url'
+  /api/photos/{id}:
+    $ref: '../services/group/contracts/openapi-group.yaml#/paths/~1api~1photos~1{id}'
+  /api/admin/groups:
+    $ref: '../services/group/contracts/openapi-group.yaml#/paths/~1api~1admin~1groups'
+  /api/admin/groups/{id}/disband:
+    $ref: '../services/group/contracts/openapi-group.yaml#/paths/~1api~1admin~1groups~1{id}~1disband'
+  /api/groups/{id}/events:
+    $ref: '../services/event/contracts/openapi-event.yaml#/paths/~1api~1groups~1{id}~1events'
+  /api/events/{id}:
+    $ref: '../services/event/contracts/openapi-event.yaml#/paths/~1api~1events~1{id}'
+  /api/events/{id}/cancel:
+    $ref: '../services/event/contracts/openapi-event.yaml#/paths/~1api~1events~1{id}~1cancel'
+  /api/events/{id}/rsvp:
+    $ref: '../services/event/contracts/openapi-event.yaml#/paths/~1api~1events~1{id}~1rsvp'
+  /api/events/{id}/rsvps:
+    $ref: '../services/event/contracts/openapi-event.yaml#/paths/~1api~1events~1{id}~1rsvps'
+  /api/events/{id}/call:
+    $ref: '../services/event/contracts/openapi-event.yaml#/paths/~1api~1events~1{id}~1call'
+  /api/groups/{id}/expenses:
+    $ref: '../services/expense/openapi.json#/paths/~1api~1groups~1{id}~1expenses'
+  /api/expenses/{id}:
+    $ref: '../services/expense/openapi.json#/paths/~1api~1expenses~1{id}'
+  /api/groups/{id}/balances:
+    $ref: '../services/expense/openapi.json#/paths/~1api~1groups~1{id}~1balances'
+  /api/groups/{id}/balances/simplified:
+    $ref: '../services/expense/openapi.json#/paths/~1api~1groups~1{id}~1balances~1simplified'
+  /api/groups/{id}/settlements:
+    $ref: '../services/expense/openapi.json#/paths/~1api~1groups~1{id}~1settlements'
+  /api/groups/{id}/calls:
+    $ref: '../services/call/openapi.json#/paths/~1api~1groups~1{id}~1calls'
+  /api/calls/{id}/token:
+    $ref: '../services/call/openapi.json#/paths/~1api~1calls~1{id}~1token'
+  /api/calls/{id}/leave:
+    $ref: '../services/call/openapi.json#/paths/~1api~1calls~1{id}~1leave'
+  /api/calls/{id}/end:
+    $ref: '../services/call/openapi.json#/paths/~1api~1calls~1{id}~1end'

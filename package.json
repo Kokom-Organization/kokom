@@ -3,6 +3,10 @@
   "private": true,
   "packageManager": "pnpm@9.15.0",
   "scripts": {
+    "gateway:dev": "pnpm --filter @kokom/gateway dev",
+    "gateway:stop": "pnpm --filter @kokom/gateway stop",
+    "test:gateway": "pnpm --filter @kokom/gateway test",
+    "smoke:gateway": "pnpm --filter @kokom/gateway smoke",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

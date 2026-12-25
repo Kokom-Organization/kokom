@@ -1,0 +1,25 @@
+services:
+  gateway:
+    image: kokom-gateway:local
+    build:
+      context: ..
+      dockerfile: gateway/Dockerfile
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 15s
+    ports:
+      - '${GATEWAY_BIND_ADDR:-127.0.0.1}:${GATEWAY_PORT:-8080}:8080'
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    environment:
+      GATEWAY_IDENTITY_ADDR: ${GATEWAY_IDENTITY_ADDR:-host.docker.internal:4001}
+      GATEWAY_LOCATION_ADDR: ${GATEWAY_LOCATION_ADDR:-host.docker.internal:4002}
+      GATEWAY_GROUP_ADDR: ${GATEWAY_GROUP_ADDR:-host.docker.internal:4003}
+      GATEWAY_EVENT_ADDR: ${GATEWAY_EVENT_ADDR:-host.docker.internal:4004}
+      GATEWAY_EXPENSE_ADDR: ${GATEWAY_EXPENSE_ADDR:-host.docker.internal:4005}
+      GATEWAY_CALL_ADDR: ${GATEWAY_CALL_ADDR:-host.docker.internal:4006}
+      GATEWAY_CORS_ORIGINS: ${GATEWAY_CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      GATEWAY_API_RATE: ${GATEWAY_API_RATE:-30}
+      GATEWAY_API_BURST: ${GATEWAY_API_BURST:-60}
+      GATEWAY_AUTH_RATE: ${GATEWAY_AUTH_RATE:-10}
+      GATEWAY_AUTH_BURST: ${GATEWAY_AUTH_BURST:-5}

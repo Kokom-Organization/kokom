@@ -1,0 +1,52 @@
+#!/bin/sh
+# Sourced by the official Nginx entrypoint before template expansion.
+set -eu
+
+fail_gateway() { printf '%s\n' "Invalid gateway configuration: $1" >&2; exit 1; }
+validate_gateway_address() {
+    printf '%s' "$2" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9.-]*:[0-9]{1,5}$' || fail_gateway "$1 must be hostname:port or IPv4:port"
+    gateway_port=${2##*:}
+    [ "$gateway_port" -ge 1 ] && [ "$gateway_port" -le 65535 ] || fail_gateway "$1 port is out of range"
+}
+validate_gateway_number() {
+    printf '%s' "$2" | grep -Eq '^[0-9]{1,5}$' || fail_gateway "$1 must be a positive integer"
+    [ "$2" -ge 1 ] && [ "$2" -le 10000 ] || fail_gateway "$1 must be between 1 and 10000"
+}
+
+: "${GATEWAY_IDENTITY_ADDR:=host.docker.internal:4001}"
+: "${GATEWAY_LOCATION_ADDR:=host.docker.internal:4002}"
+: "${GATEWAY_GROUP_ADDR:=host.docker.internal:4003}"
+: "${GATEWAY_EVENT_ADDR:=host.docker.internal:4004}"
+: "${GATEWAY_EXPENSE_ADDR:=host.docker.internal:4005}"
+: "${GATEWAY_CALL_ADDR:=host.docker.internal:4006}"
+: "${GATEWAY_API_RATE:=30}"
+: "${GATEWAY_API_BURST:=60}"
+: "${GATEWAY_AUTH_RATE:=10}"
+: "${GATEWAY_AUTH_BURST:=5}"
+: "${GATEWAY_CORS_ORIGINS:=http://localhost:5173,http://127.0.0.1:5173}"
+
+validate_gateway_address GATEWAY_IDENTITY_ADDR "$GATEWAY_IDENTITY_ADDR"
+validate_gateway_address GATEWAY_LOCATION_ADDR "$GATEWAY_LOCATION_ADDR"
+validate_gateway_address GATEWAY_GROUP_ADDR "$GATEWAY_GROUP_ADDR"
+validate_gateway_address GATEWAY_EVENT_ADDR "$GATEWAY_EVENT_ADDR"
+validate_gateway_address GATEWAY_EXPENSE_ADDR "$GATEWAY_EXPENSE_ADDR"
+validate_gateway_address GATEWAY_CALL_ADDR "$GATEWAY_CALL_ADDR"
+validate_gateway_number GATEWAY_API_RATE "$GATEWAY_API_RATE"
+validate_gateway_number GATEWAY_API_BURST "$GATEWAY_API_BURST"
+validate_gateway_number GATEWAY_AUTH_RATE "$GATEWAY_AUTH_RATE"
+validate_gateway_number GATEWAY_AUTH_BURST "$GATEWAY_AUTH_BURST"
+
+GATEWAY_CORS_REGEX=''
+gateway_old_ifs=$IFS
+IFS=,
+for gateway_origin in $GATEWAY_CORS_ORIGINS; do
+    printf '%s' "$gateway_origin" | grep -Eq '^https?://[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?$' || fail_gateway 'CORS entries must be exact HTTP(S) origins, without paths or wildcards'
+    gateway_escaped=$(printf '%s' "$gateway_origin" | sed 's/\./\\./g')
+    GATEWAY_CORS_REGEX="${GATEWAY_CORS_REGEX}${GATEWAY_CORS_REGEX:+|}${gateway_escaped}"
+done
+IFS=$gateway_old_ifs
+[ -n "$GATEWAY_CORS_REGEX" ] || fail_gateway 'At least one browser origin is required'
+
+export GATEWAY_IDENTITY_ADDR GATEWAY_LOCATION_ADDR GATEWAY_GROUP_ADDR
+export GATEWAY_EVENT_ADDR GATEWAY_EXPENSE_ADDR GATEWAY_CALL_ADDR
+export GATEWAY_API_RATE GATEWAY_API_BURST GATEWAY_AUTH_RATE GATEWAY_AUTH_BURST GATEWAY_CORS_REGEX

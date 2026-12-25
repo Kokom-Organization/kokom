@@ -1,0 +1,20 @@
+{
+  "name": "@kokom/gateway",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "docker compose -p kokom-gateway-dev -f compose.yml up --build -d",
+    "stop": "docker compose -p kokom-gateway-dev -f compose.yml down",
+    "check": "docker compose -p kokom-gateway-dev -f compose.yml run --build --rm --no-deps gateway nginx -t",
+    "test": "node --test --test-concurrency=1 test/*.test.mjs",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "devDependencies": {
+    "socket.io": "^4.8.4",
+    "socket.io-client": "^4.8.4"
+  }
+}

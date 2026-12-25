@@ -14,7 +14,11 @@ export class HttpError extends Error {
 }
 
 export const identifyRequest: RequestHandler = (request, response, next) => {
-  const requestId = randomUUID();
+  const incoming = request.get('x-request-id');
+  const requestId =
+    incoming && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(incoming)
+      ? incoming
+      : randomUUID();
   response.locals.requestId = requestId;
   response.setHeader('X-Request-Id', requestId);
   if (process.env.NODE_ENV !== 'test') {

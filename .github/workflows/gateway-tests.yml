@@ -1,0 +1,35 @@
+name: Gateway tests
+on:
+  push:
+    paths:
+      - 'gateway/**'
+      - 'openapi/**'
+      - 'package.json'
+      - 'docker-compose.laptop3.yml'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.github/workflows/gateway-tests.yml'
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gateway:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install workspace dependencies
+        run: npx --yes pnpm@9.15.0 install --frozen-lockfile
+      - name: Check gateway formatting
+        run: npx prettier --check --ignore-unknown gateway docker-compose.laptop3.yml openapi/openapi.yaml
+      - name: Verify Nginx routes, browser policy, Socket.IO and backend recovery
+        run: npx --yes pnpm@9.15.0 --filter @kokom/gateway test
+      - name: Verify request ID integration
+        working-directory: services/expense
+        run: node --test test/http-errors.test.mjs

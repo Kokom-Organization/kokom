@@ -40,6 +40,14 @@ test('malformed JSON returns a validation error', async (context) => {
   assert.equal((await response.json()).error.code, 'VALIDATION_FAILED');
 });
 
+test('a valid gateway request ID is preserved in error headers and bodies', async (context) => {
+  const base = await serve(context, createApp());
+  const requestId = '00000000-0000-4000-8000-000000000123';
+  const response = await fetch(base + '/missing', { headers: { 'X-Request-Id': requestId } });
+  assert.equal(response.headers.get('x-request-id'), requestId);
+  assert.equal((await response.json()).error.requestId, requestId);
+});
+
 test('middleware handles validation errors and hides unexpected error details', async (context) => {
   const app = express();
   app.use(identifyRequest);
