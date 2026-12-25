@@ -1,0 +1,112 @@
+# Isolated real-service acceptance stack. Development credentials and plaintext local networking only.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: acceptance
+      POSTGRES_PASSWORD: local_acceptance_only
+      POSTGRES_DB: acceptance
+    volumes:
+      - acceptance_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U acceptance -d acceptance']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  valkey:
+    image: valkey/valkey:8-alpine
+  identity-migrate:
+    image: kokom-identity:acceptance
+    command: ['node_modules/.bin/prisma', 'migrate', 'deploy']
+    environment:
+      DATABASE_URL: postgresql://acceptance:local_acceptance_only@postgres:5432/acceptance?schema=identity
+    depends_on:
+      postgres:
+        condition: service_healthy
+  identity-key-init:
+    image: kokom-identity:acceptance
+    user: '0:0'
+    command: ['chown', '1000:1000', '/keys']
+    volumes:
+      - identity_keys:/keys
+  identity:
+    image: kokom-identity:acceptance
+    build:
+      context: ../..
+      dockerfile: services/identity/Dockerfile
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://acceptance:local_acceptance_only@postgres:5432/acceptance?schema=identity
+      VALKEY_URL: redis://valkey:6379
+      KEY_DIR: /tmp/identity-keys
+    volumes:
+      - identity_keys:/tmp/identity-keys
+    ports: ['127.0.0.1:24001:4001']
+    depends_on:
+      identity-migrate:
+        condition: service_completed_successfully
+      identity-key-init:
+        condition: service_completed_successfully
+      valkey:
+        condition: service_started
+  group-migrate:
+    image: kokom-group:acceptance
+    command: ['node_modules/.bin/prisma', 'migrate', 'deploy']
+    environment:
+      DATABASE_URL: postgresql://acceptance:local_acceptance_only@postgres:5432/acceptance?schema=group
+    depends_on:
+      postgres:
+        condition: service_healthy
+  group:
+    image: kokom-group:acceptance
+    build:
+      context: ../..
+      dockerfile: services/group/Dockerfile
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://acceptance:local_acceptance_only@postgres:5432/acceptance?schema=group
+      VALKEY_URL: redis://valkey:6379
+      IDENTITY_JWKS_URL: http://identity:4001/.well-known/jwks.json
+      IDENTITY_GRPC_ADDR: identity:5001
+      EXPENSE_SERVICE_PUBLIC_KEY_FILES: /run/expense-public.pem
+    volumes:
+      - ${EXPENSE_KEYS_DIR:?Set EXPENSE_KEYS_DIR}/expense-public.pem:/run/expense-public.pem:ro
+    ports: ['127.0.0.1:24003:4003']
+    depends_on:
+      group-migrate:
+        condition: service_completed_successfully
+      identity:
+        condition: service_started
+  expense-migrate:
+    image: kokom-expense:acceptance
+    command: ['node_modules/.bin/prisma', 'migrate', 'deploy']
+    environment:
+      DATABASE_URL: postgresql://acceptance:local_acceptance_only@postgres:5432/acceptance?schema=expense
+    depends_on:
+      postgres:
+        condition: service_healthy
+  expense:
+    image: kokom-expense:acceptance
+    build:
+      context: ../..
+      dockerfile: services/expense/Dockerfile
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://acceptance:local_acceptance_only@postgres:5432/acceptance?schema=expense
+      VALKEY_URL: redis://valkey:6379
+      IDENTITY_JWKS_URL: http://identity:4001/.well-known/jwks.json
+      IDENTITY_GRPC_ADDR: identity:5001
+      GROUP_GRPC_ADDR: group:5003
+      EXPENSE_SERVICE_PRIVATE_KEY_FILE: /run/expense-private.pem
+      METRICS_TOKEN: local-acceptance-metrics-token-only
+    volumes:
+      - ${EXPENSE_KEYS_DIR:?Set EXPENSE_KEYS_DIR}/expense-private.pem:/run/expense-private.pem:ro
+    ports: ['127.0.0.1:24005:4005']
+    depends_on:
+      expense-migrate:
+        condition: service_completed_successfully
+      group:
+        condition: service_started
+volumes:
+  acceptance_data:
+  identity_keys:

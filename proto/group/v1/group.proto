@@ -3,6 +3,8 @@ syntax = "proto3";
 package kokom.group.v1;
 
 service GroupService {
+  rpc GetFinancialAccess (ListMembersRequest) returns (FinancialAccessResponse);
+  rpc NotifyExpense (ExpenseNotificationRequest) returns (NotifyResponse);
   rpc IsMember (MemberRequest) returns (MemberResponse);
   rpc ListMembers (ListMembersRequest) returns (ListMembersResponse);
   rpc NotifyMembers (NotifyRequest) returns (NotifyResponse);
@@ -40,4 +42,18 @@ message NotifyRequest {
 
 message NotifyResponse {
   int32 notified = 1;
+}
+
+// Bound to the authenticated caller; membership history is never supplied by clients.
+message FinancialAccessResponse {
+  bool can_read = 1;
+  bool can_write = 2;
+}
+
+// Only the separately authenticated Expense service may publish committed events.
+message ExpenseNotificationRequest {
+  string event_id = 1;
+  string group_id = 2;
+  string actor_id = 3;
+  string body = 4;
 }

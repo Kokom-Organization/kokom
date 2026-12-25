@@ -4,6 +4,8 @@ RUN npm install --global pnpm@9.15.0
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY services/expense ./services/expense
+COPY proto ./proto
+COPY packages/auth-verify ./packages/auth-verify
 RUN pnpm install --frozen-lockfile
 RUN pnpm --filter @kokom/expense build
 

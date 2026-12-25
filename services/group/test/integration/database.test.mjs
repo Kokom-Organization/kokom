@@ -270,3 +270,52 @@ test('Valkey caches group members, JWKS, and invalidates @kokom/rules on rules.u
   assert.equal(observed, 25);
   assert.ok(fetches >= 2);
 });
+
+test('financial history and notification event receipts persist atomically under concurrency', async (t) => {
+  if (!databaseUrl) {
+    t.skip('DATABASE_URL is not set');
+    return;
+  }
+  const prisma = new PrismaClient();
+  const groups = createGroupRepository(prisma);
+  const notifications = createNotificationRepository(prisma);
+  const alice = randomUUID(),
+    bob = randomUUID();
+  const group = await groups.createGroupWithOwner({
+    name: 'Expense receipt test',
+    ownerId: alice,
+    joinedAt: new Date(),
+  });
+  const event = {
+    eventId: randomUUID(),
+    groupId: group.id,
+    actorId: alice,
+    body: 'Committed expense',
+  };
+  try {
+    await prisma.membership.create({
+      data: { groupId: group.id, userId: bob, role: 'MEMBER', joinedAt: new Date() },
+    });
+    assert.equal(await groups.wasMember(group.id, bob), true);
+    const delivered = await Promise.all(
+      Array.from({ length: 5 }, () => notifications.publishExpense(event)),
+    );
+    assert.ok(delivered.every((result) => result.notified === 1));
+    assert.equal(await prisma.notification.count({ where: { groupId: group.id } }), 1);
+    await assert.rejects(notifications.publishExpense({ ...event, body: 'different' }), {
+      code: 'CONFLICT',
+    });
+    await groups.removeMember(group.id, bob);
+    assert.equal(await groups.findMembership(group.id, bob), null);
+    assert.equal(await groups.wasMember(group.id, bob), true);
+    // A new repository instance still deduplicates after an acknowledgement is lost.
+    await createNotificationRepository(prisma).publishExpense(event);
+    assert.equal(await prisma.notification.count({ where: { groupId: group.id } }), 1);
+  } finally {
+    await prisma.expenseNotificationReceipt.deleteMany({ where: { eventId: event.eventId } });
+    await prisma.notification.deleteMany({ where: { groupId: group.id } });
+    await prisma.membership.deleteMany({ where: { groupId: group.id } });
+    await prisma.group.delete({ where: { id: group.id } });
+    await prisma.$disconnect();
+  }
+});

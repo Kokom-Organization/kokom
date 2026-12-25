@@ -46,6 +46,7 @@ function paginate<T extends { id: string }>(rows: T[], page: PaginationInput): T
  */
 export function createTestStores() {
   const groups = new Map<string, GroupRecord>();
+  const financialMembers = new Set<string>();
   const memberships = new Map<string, MembershipRecord>();
   const invites = new Map<string, InviteRecord>();
   const notifications = new Map<string, NotificationRecord>();
@@ -75,6 +76,7 @@ export function createTestStores() {
         updatedAt: joinedAt,
       };
       memberships.set(membership.id, membership);
+      financialMembers.add(`${membership.groupId}:${membership.userId}`);
       return { ...group };
     },
 
@@ -112,6 +114,10 @@ export function createTestStores() {
       group.disbandedAt = disbandedAt;
       group.updatedAt = disbandedAt;
       return { ...group };
+    },
+
+    async wasMember(groupId, userId) {
+      return financialMembers.has(`${groupId}:${userId}`);
     },
 
     async findMembership(groupId, userId) {
@@ -189,6 +195,7 @@ export function createTestStores() {
           updatedAt: now,
         };
         memberships.set(membership.id, membership);
+        financialMembers.add(`${membership.groupId}:${membership.userId}`);
         invite.useCount += 1;
         invite.updatedAt = now;
 
@@ -227,7 +234,31 @@ export function createTestStores() {
     },
   };
 
+  const receipts = new Map<string, { content: string; notified: number }>();
   const notificationRepo: NotificationRepository = {
+    async publishExpense(event) {
+      return lockGroup(async () => {
+        const content = JSON.stringify([event.groupId, event.actorId, event.body]);
+        const prior = receipts.get(event.eventId);
+        if (prior) {
+          if (prior.content !== content)
+            throw new AppError('CONFLICT', 'Event ID reused with different content');
+          return { notified: prior.notified };
+        }
+        if (!groups.has(event.groupId)) throw new AppError('NOT_FOUND', 'Group not found');
+        const rows = [...memberships.values()]
+          .filter((m) => m.groupId === event.groupId && m.userId !== event.actorId)
+          .map((m) => ({
+            userId: m.userId,
+            groupId: event.groupId,
+            title: 'Expense update',
+            body: event.body,
+          }));
+        const notified = await notificationRepo.createMany(rows);
+        receipts.set(event.eventId, { content, notified });
+        return { notified };
+      });
+    },
     async createMany(rows) {
       const now = new Date();
       for (const item of rows) {

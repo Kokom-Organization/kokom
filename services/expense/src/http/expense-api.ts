@@ -73,7 +73,7 @@ export function expenseApi(
   });
   const actor = (locals: Record<string, unknown>) => locals.actor as Actor;
   async function allowed(groupId: string, user: Actor, write = false) {
-    await access.member(groupId, user);
+    await access.financial(groupId, user, write);
     if (write) await access.feature(user);
   }
   async function changed(groupId: string) {
@@ -199,17 +199,10 @@ export function expenseApi(
     router.get('/api/groups/:id/' + suffix, async (request, response) => {
       const groupId = uuid(request.params.id);
       await allowed(groupId, actor(response.locals));
-      const key = 'expense:balances:' + groupId;
+      // Read the ledger directly: invalidation alone cannot prevent a stale cache
+      // refill racing a committed write on another instance.
       let balances;
-      const cached = await cache?.get(key).catch(() => null);
-      if (cached) {
-        try {
-          balances = JSON.parse(cached);
-        } catch {
-          /* Recompute corrupt cache. */
-        }
-      }
-      if (!balances) {
+      {
         const [expenses, settlements] = await db.$transaction(
           [
             db.expense.findMany({ where: { groupId, deletedAt: null }, include: { splits: true } }),
@@ -229,7 +222,6 @@ export function expenseApi(
             amountCents: Number(s.amountCents),
           })),
         );
-        await cache?.set(key, JSON.stringify(balances)).catch(() => {});
       }
       response.json({
         items: suffix.endsWith('simplified') ? suggestPayments(balances) : balances,

@@ -1,0 +1,73 @@
+# Development infrastructure and Call API. Identity and Group are real external services.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: call
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a local database password}
+      POSTGRES_DB: call
+    ports: ['127.0.0.1:15436:5432']
+    volumes: [call_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U call -d call']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  valkey:
+    image: valkey/valkey:8-alpine
+    ports: ['127.0.0.1:16379:6379']
+  livekit:
+    image: livekit/livekit-server:v1.14.1
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: 7881
+          port_range_start: 50000
+          port_range_end: 50020
+          use_external_ip: false
+          node_ip: ${LIVEKIT_NODE_IP:-127.0.0.1}
+          enable_loopback_candidate: true
+        room:
+          auto_create: false
+        keys:
+          ${LIVEKIT_API_KEY:?Set LiveKit key}: ${LIVEKIT_API_SECRET:?Set LiveKit secret}
+        webhook:
+          api_key: ${LIVEKIT_API_KEY:?Set LiveKit key}
+          urls:
+            - http://call:4006/webhooks/livekit
+    ports: ['7880:7880', '7881:7881', '50000-50020:50000-50020/udp']
+  migrate:
+    image: kokom-call:local
+    command: ['node_modules/.bin/prisma', 'migrate', 'deploy']
+    environment:
+      DATABASE_URL: postgresql://call:${POSTGRES_PASSWORD:?Set password}@postgres:5432/call?schema=call
+    depends_on:
+      postgres:
+        condition: service_healthy
+  call:
+    image: kokom-call:local
+    build:
+      context: ../..
+      dockerfile: services/call/Dockerfile
+    ports: ['127.0.0.1:4006:4006', '127.0.0.1:5006:5006']
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://call:${POSTGRES_PASSWORD:?Set password}@postgres:5432/call?schema=call
+      VALKEY_URL: redis://valkey:6379
+      IDENTITY_JWKS_URL: ${IDENTITY_JWKS_URL:-http://host.docker.internal:4001/.well-known/jwks.json}
+      IDENTITY_GRPC_ADDR: ${IDENTITY_GRPC_ADDR:-host.docker.internal:5001}
+      GROUP_GRPC_ADDR: ${GROUP_GRPC_ADDR:-host.docker.internal:5003}
+      LIVEKIT_URL: http://livekit:7880
+      LIVEKIT_PUBLIC_URL: ${LIVEKIT_PUBLIC_URL:-ws://127.0.0.1:7880}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?Set LiveKit key}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?Set LiveKit secret}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      valkey:
+        condition: service_started
+      livekit:
+        condition: service_started
+volumes:
+  call_data:

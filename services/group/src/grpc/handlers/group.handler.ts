@@ -27,10 +27,48 @@ export function createGroupGrpcHandlers(deps: {
   groupService: GroupService;
   notificationService: NotificationService;
   auth: Pick<AuthVerifier, 'createGrpcTokenVerifier'>;
+  verifyExpenseService?: (
+    authorization?: string,
+  ) => Promise<{ id: string; role: string; authorization: string }>;
 }) {
   const verifyToken = deps.auth.createGrpcTokenVerifier();
 
   return {
+    getFinancialAccess: wrapUnaryHandler<
+      { groupId: string },
+      { canRead: boolean; canWrite: boolean }
+    >(
+      async (request, context) => {
+        if (!request.groupId) throw new AppError('VALIDATION_FAILED', 'groupId is required');
+        const { user } = toAuthenticatedActor(context.actor);
+        return deps.groupService.getFinancialAccess(request.groupId, user.id);
+      },
+      { verifyToken },
+    ),
+    notifyExpense: wrapUnaryHandler<
+      { eventId: string; groupId: string; actorId: string; body: string },
+      { notified: number }
+    >(
+      async (request) => {
+        const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        if (
+          ![request.eventId, request.groupId, request.actorId].every(
+            (id) => typeof id === 'string' && uuid.test(id),
+          ) ||
+          !request.body?.trim() ||
+          request.body.length > 2000
+        )
+          throw new AppError('VALIDATION_FAILED', 'Invalid expense event');
+        return deps.notificationService.notifyExpense(request);
+      },
+      {
+        verifyToken:
+          deps.verifyExpenseService ??
+          (async () => {
+            throw new AppError('UNAUTHORIZED', 'Expense service authentication is not configured');
+          }),
+      },
+    ),
     isMember: wrapUnaryHandler<
       { groupId: string; userId: string },
       { isMember: boolean; role: string }

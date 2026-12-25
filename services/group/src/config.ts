@@ -40,6 +40,7 @@ const envSchema = z.object({
   GRPC_CERT_FILE: z.preprocess(emptyToUndefined, z.string().optional()),
   GRPC_KEY_FILE: z.preprocess(emptyToUndefined, z.string().optional()),
   AUTH_ALLOW_TEST_KEY: booleanString,
+  EXPENSE_SERVICE_PUBLIC_KEY_FILES: z.preprocess(emptyToUndefined, z.string().optional()),
   MINIO_ENDPOINT: z.preprocess(emptyToUndefined, z.string().optional()),
   MINIO_ACCESS_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
   MINIO_SECRET_KEY: z.preprocess(emptyToUndefined, z.string().optional()),

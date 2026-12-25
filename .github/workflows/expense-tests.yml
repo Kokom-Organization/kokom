@@ -73,3 +73,6 @@ jobs:
       - name: Run expense tests
         working-directory: services/expense
         run: npm test
+      - name: Verify real Identity and Group integration
+        working-directory: services/expense
+        run: npm run test:services

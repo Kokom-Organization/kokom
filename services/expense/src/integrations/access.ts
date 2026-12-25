@@ -1,5 +1,7 @@
+import { createExpenseServiceSigner } from '@kokom/auth-verify';
 import * as grpc from '@grpc/grpc-js';
 import { loadSync } from '@grpc/proto-loader';
+import { service as healthService } from 'grpc-health-check';
 import { jwtVerify } from 'jose';
 import { cachedJwks } from './jwks.ts';
 import type { PublicKeyStore } from './jwks.ts';
@@ -11,6 +13,13 @@ export type Actor = { id: string; authorization: string; expiresAt?: number };
 export type Access = {
   authenticate(authorization?: string): Promise<Actor>;
   member(groupId: string, actor: Actor): Promise<void>;
+  financial(groupId: string, actor: Actor, write: boolean): Promise<void>;
+  notifyEvent?(event: {
+    id: string;
+    groupId: string;
+    actorId: string;
+    body: string;
+  }): Promise<void>;
   participants(groupId: string, ids: string[], actor: Actor): Promise<void>;
   feature(actor: Actor): Promise<void>;
   notify(groupId: string, actor: Actor, body: string): Promise<void>;
@@ -26,7 +35,11 @@ export function createAccess(env: NodeJS.ProcessEnv = process.env, keyStore?: Pu
   }
   const credentials =
     env.GRPC_TLS_ENABLED === 'true'
-      ? grpc.credentials.createSsl(env.GRPC_CA_FILE ? readFileSync(env.GRPC_CA_FILE) : undefined)
+      ? grpc.credentials.createSsl(
+          env.GRPC_CA_FILE ? readFileSync(env.GRPC_CA_FILE) : undefined,
+          env.GRPC_KEY_FILE ? readFileSync(env.GRPC_KEY_FILE) : undefined,
+          env.GRPC_CERT_FILE ? readFileSync(env.GRPC_CERT_FILE) : undefined,
+        )
       : grpc.credentials.createInsecure();
   function client(file: string, namespace: 'group' | 'identity', name: string, address: string) {
     const definition = loadSync(fileURLToPath(new URL(file, import.meta.url)), {
@@ -43,13 +56,13 @@ export function createAccess(env: NodeJS.ProcessEnv = process.env, keyStore?: Pu
     return new root.kokom[namespace].v1[name](address, credentials);
   }
   const group = client(
-    './contracts.proto',
+    '../../../../proto/group/v1/group.proto',
     'group',
     'GroupService',
     env.GROUP_GRPC_ADDR ?? 'localhost:5003',
   );
   const identity = client(
-    './identity.proto',
+    '../../../../proto/identity/v1/identity.proto',
     'identity',
     'IdentityService',
     env.IDENTITY_GRPC_ADDR ?? 'localhost:5001',
@@ -87,7 +100,49 @@ export function createAccess(env: NodeJS.ProcessEnv = process.env, keyStore?: Pu
       );
     });
   }
+  const HealthClient = grpc.makeGenericClientConstructor(healthService, 'Health');
+  const healthClients = [
+    new HealthClient(env.GROUP_GRPC_ADDR ?? 'localhost:5003', credentials),
+    new HealthClient(env.IDENTITY_GRPC_ADDR ?? 'localhost:5001', credentials),
+  ];
+  const signServiceToken = env.EXPENSE_SERVICE_PRIVATE_KEY_FILE
+    ? createExpenseServiceSigner(readFileSync(env.EXPENSE_SERVICE_PRIVATE_KEY_FILE, 'utf8'))
+    : undefined;
   const access: Access = {
+    async financial(groupId, actor, write) {
+      const result = await rpc<{ canRead: boolean; canWrite: boolean }>(
+        group,
+        'getFinancialAccess',
+        { groupId },
+        actor,
+      );
+      if (write ? !result.canWrite : !result.canRead)
+        throw new HttpError(
+          403,
+          'FORBIDDEN',
+          write
+            ? 'Active membership in a non-disbanded group required'
+            : 'Financial history access denied',
+        );
+    },
+    ...(signServiceToken
+      ? {
+          async notifyEvent(event: { id: string; groupId: string; actorId: string; body: string }) {
+            const authorization = await (await signServiceToken)();
+            await rpc(
+              group,
+              'notifyExpense',
+              {
+                eventId: event.id,
+                groupId: event.groupId,
+                actorId: event.actorId,
+                body: event.body,
+              },
+              { id: 'expense', authorization },
+            );
+          },
+        }
+      : {}),
     async authenticate(authorization) {
       if (!authorization?.startsWith('Bearer '))
         throw new HttpError(401, 'UNAUTHORIZED', 'Bearer token required');
@@ -159,8 +214,32 @@ export function createAccess(env: NodeJS.ProcessEnv = process.env, keyStore?: Pu
   };
   return {
     access,
-    warmup: () => jwks.warmup(),
+    warmup: async () => {
+      await signServiceToken;
+      await jwks.warmup();
+    },
+    async ready() {
+      await signServiceToken;
+      await jwks.warmup();
+      await Promise.all(
+        healthClients.map(
+          (target) =>
+            new Promise<void>((resolve, reject) => {
+              target.check(
+                { service: '' },
+                { deadline: Date.now() + 1500 },
+                (error: Error | null, result: { status: number | string }) => {
+                  if (error) reject(error);
+                  else if (result.status === 1 || result.status === 'SERVING') resolve();
+                  else reject(new Error('Dependency is not serving'));
+                },
+              );
+            }),
+        ),
+      );
+    },
     close() {
+      for (const target of healthClients) target.close();
       group.close();
       identity.close();
     },

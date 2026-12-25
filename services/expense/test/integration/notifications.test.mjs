@@ -104,3 +104,37 @@ test('two workers cannot deliver the same locked outbox row concurrently', async
     await db.$disconnect();
   }
 });
+
+test('service delivery survives worker restart without remembering any user session', async () => {
+  const db = new PrismaClient();
+  const row = await db.notificationOutbox.create({
+    data: { actorId: randomUUID(), groupId: randomUUID(), body: 'Restart delivery' },
+  });
+  let attempts = 0;
+  const access = {
+    async notifyEvent(event) {
+      assert.equal(event.id, row.id);
+      if (++attempts === 1) throw new Error('Group offline');
+    },
+  };
+  const first = notificationWorker(db, access, 60000);
+  let second;
+  try {
+    await first.tick();
+    assert.equal(attempts, 1);
+    await first.close();
+    await db.notificationOutbox.update({
+      where: { id: row.id },
+      data: { nextAttemptAt: new Date(0) },
+    });
+    second = notificationWorker(db, access, 60000);
+    await second.tick();
+    assert.equal(attempts, 2);
+    assert.ok((await db.notificationOutbox.findUnique({ where: { id: row.id } })).sentAt);
+  } finally {
+    await first.close();
+    await second?.close();
+    await db.notificationOutbox.delete({ where: { id: row.id } });
+    await db.$disconnect();
+  }
+});

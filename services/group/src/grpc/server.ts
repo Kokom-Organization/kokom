@@ -19,6 +19,9 @@ export function buildGroupGrpcServer(options: {
   groupService: GroupService;
   notificationService: NotificationService;
   auth: Pick<AuthVerifier, 'createGrpcTokenVerifier'>;
+  verifyExpenseService?: (
+    authorization?: string,
+  ) => Promise<{ id: string; role: string; authorization: string }>;
 }) {
   const server = createGrpcServer({
     serviceName: options.serviceName,
@@ -35,6 +38,7 @@ export function buildGroupGrpcServer(options: {
     groupService: options.groupService,
     notificationService: options.notificationService,
     auth: options.auth,
+    verifyExpenseService: options.verifyExpenseService,
   });
 
   server.addService(pkg.kokom.group.v1.GroupService.service, handlers);

@@ -1,0 +1,24 @@
+groups:
+  - name: expense
+    rules:
+      - alert: ExpenseUnavailable
+        expr: up{job="expense"} == 0 or expense_ready == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Expense is unavailable or a required dependency is unhealthy
+      - alert: ExpenseServerErrors
+        expr: sum(rate(expense_http_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(expense_http_requests_total[5m])), 0.001) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Expense server errors exceed five percent
+      - alert: ExpenseNotificationBacklog
+        expr: expense_notification_oldest_seconds > 300
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Expense notifications have been waiting for more than five minutes

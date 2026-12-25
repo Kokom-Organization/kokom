@@ -17,6 +17,8 @@ export type GrpcClientFactoryOptions = {
   serviceName: string;
   tlsEnabled?: boolean;
   caFile?: string;
+  keyFile?: string;
+  certFile?: string;
   deadlineMs?: number;
 };
 
@@ -64,12 +66,21 @@ function resolveServiceConstructor(
   return ctor as DynamicServiceConstructor;
 }
 
-export function createClientCredentials(tlsEnabled?: boolean, caFile?: string) {
+export function createClientCredentials(
+  tlsEnabled?: boolean,
+  caFile?: string,
+  keyFile?: string,
+  certFile?: string,
+) {
   if (!tlsEnabled) {
     return grpc.credentials.createInsecure();
   }
   const rootCerts = caFile ? readFileSync(caFile) : undefined;
-  return grpc.credentials.createSsl(rootCerts);
+  return grpc.credentials.createSsl(
+    rootCerts,
+    keyFile ? readFileSync(keyFile) : undefined,
+    certFile ? readFileSync(certFile) : undefined,
+  );
 }
 
 export function buildCallMetadata(input: CallMetadata = {}): grpc.Metadata {
@@ -94,7 +105,12 @@ export function createGrpcClient(options: GrpcClientFactoryOptions) {
     options.packageName,
     options.serviceName,
   );
-  const credentials = createClientCredentials(options.tlsEnabled, options.caFile);
+  const credentials = createClientCredentials(
+    options.tlsEnabled,
+    options.caFile,
+    options.keyFile,
+    options.certFile,
+  );
   const rawClient = new ServiceConstructor(options.address, credentials);
   const defaultDeadlineMs = options.deadlineMs ?? DEFAULT_GRPC_DEADLINE_MS;
 

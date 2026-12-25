@@ -1,0 +1,39 @@
+name: Call service tests
+on:
+  push:
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  call:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      POSTGRES_PASSWORD: call_ci_only
+      DATABASE_URL: postgresql://call:call_ci_only@127.0.0.1:15436/call?schema=call
+      VALKEY_TEST_URL: redis://127.0.0.1:16379
+      LIVEKIT_API_KEY: call-ci-only
+      LIVEKIT_API_SECRET: call-ci-only-secret-not-a-production-key
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npx --yes pnpm@9.15.0 install --frozen-lockfile
+      - name: Start isolated database and LiveKit
+        run: docker compose -p kokom-call-ci -f services/call/compose.yml up -d --wait postgres valkey livekit
+      - run: npx --yes pnpm@9.15.0 --filter @kokom/call db:generate
+      - run: npx --yes pnpm@9.15.0 --filter @kokom/call db:deploy
+      - run: npx --yes pnpm@9.15.0 --filter @kokom/call typecheck
+      - run: npx prettier --check --ignore-unknown services/call packages/common proto/call
+      - run: npx --yes pnpm@9.15.0 --filter @kokom/call test
+      - run: npx --yes pnpm@9.15.0 --filter @kokom/call test:db
+      - name: Diagnostic logs
+        if: failure()
+        run: docker compose -p kokom-call-ci -f services/call/compose.yml logs --tail 60
+      - name: Stop isolated infrastructure
+        if: always()
+        run: docker compose -p kokom-call-ci -f services/call/compose.yml down

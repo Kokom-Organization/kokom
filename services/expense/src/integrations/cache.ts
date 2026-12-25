@@ -2,12 +2,18 @@ import { createClient } from 'redis';
 import type { BalanceCache } from '../http/expense-api.ts';
 
 export function createBalanceCache(url: string) {
-  const client = createClient({ url, socket: { connectTimeout: 1000, reconnectStrategy: false } });
+  const client = createClient({
+    url,
+    disableOfflineQueue: true,
+    socket: {
+      connectTimeout: 1000,
+      reconnectStrategy: (retries) => Math.min(1000 * (retries + 1), 10000),
+    },
+  });
   client.on('error', () => {});
-  const ready = client.connect().catch(() => undefined);
+  void client.connect().catch(() => undefined);
   const cache: BalanceCache = {
     async get(key) {
-      await ready;
       return client.isReady ? client.get(key) : null;
     },
     async set(key, value) {
@@ -19,13 +25,15 @@ export function createBalanceCache(url: string) {
   };
   return {
     cache,
+    async ready() {
+      if (!client.isReady) throw new Error('Valkey unavailable');
+      await client.ping();
+    },
     keyStore: {
       async get(key: string) {
-        await ready;
         return client.isReady ? client.get(key) : null;
       },
       async set(key: string, value: string, ttlSeconds: number) {
-        await ready;
         if (client.isReady) await client.set(key, value, { EX: ttlSeconds });
       },
     },

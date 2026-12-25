@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { createExpenseServiceVerifier } from '@kokom/auth-verify';
 import { createAuthVerifier } from '@kokom/auth-verify';
 import { createRulesClient } from '@kokom/rules';
 import { PrismaClient } from '@prisma/client';
@@ -149,7 +151,15 @@ async function bootstrap() {
   logger.info({ event: 'http_started', port: config.HTTP_PORT }, 'HTTP server listening');
 
   // 7. Start gRPC server (port 5003).
+  const verifyExpenseService = config.EXPENSE_SERVICE_PUBLIC_KEY_FILES
+    ? await createExpenseServiceVerifier(
+        config.EXPENSE_SERVICE_PUBLIC_KEY_FILES.split(',').map((path) =>
+          readFileSync(path.trim(), 'utf8'),
+        ),
+      )
+    : undefined;
   const grpcServer = buildGroupGrpcServer({
+    verifyExpenseService,
     serviceName: config.SERVICE_NAME,
     tlsEnabled: config.GRPC_TLS_ENABLED,
     keyFile: config.GRPC_KEY_FILE,

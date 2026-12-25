@@ -1,0 +1,43 @@
+{
+  "name": "@kokom/call",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env --watch src/main.ts",
+    "start": "node --env-file-if-exists=.env src/main.ts",
+    "build": "prisma generate && tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "lint": "prettier --check src test",
+    "test": "node --test test/*.test.mjs",
+    "test:db": "node --test --test-concurrency=1 test/integration/*.test.mjs",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:seed": "node prisma/seed.ts",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@kokom/common": "workspace:*",
+    "@kokom/auth-verify": "workspace:*",
+    "@kokom/rules": "workspace:*",
+    "@kokom/grpc": "workspace:*",
+    "@prisma/client": "6.19.0",
+    "express": "5",
+    "ioredis": "^5.6.0",
+    "livekit-server-sdk": "2.21.0",
+    "pino": "^9.6.0",
+    "zod": "^3.24.2",
+    "@grpc/grpc-js": "^1.14.7"
+  },
+  "devDependencies": {
+    "@types/express": "5",
+    "@types/node": "24",
+    "prisma": "6.19.0",
+    "typescript": "5.6.3",
+    "jose": "^6.3.1"
+  }
+}

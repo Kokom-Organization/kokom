@@ -172,6 +172,16 @@ export function createGroupService(deps: GroupServiceDependencies) {
       return updated;
     },
 
+    async getFinancialAccess(groupId: string, userId: string) {
+      const group = await requireGroup(groupId);
+      // Read the primary database, bypassing the membership cache for financial authorization.
+      const current = Boolean(await deps.groupRepo.findMembership(groupId, userId));
+      return {
+        canRead: current || (await deps.groupRepo.wasMember(groupId, userId)),
+        canWrite: current && !group.disbandedAt,
+      };
+    },
+
     // --- Shared methods called by gRPC handlers (Section 7) ---
 
     async isMember(groupId: string, userId: string): Promise<{ isMember: boolean; role: string }> {

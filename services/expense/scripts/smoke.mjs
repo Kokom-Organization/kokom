@@ -4,10 +4,17 @@ import { service } from 'grpc-health-check';
 
 const base = process.env.EXPENSE_HTTP_URL ?? 'http://localhost:4005';
 const token = process.env.ACCESS_TOKEN;
-if (!token) throw new Error('Set ACCESS_TOKEN to a valid development bearer token');
-const group = '00000000-0000-4000-8000-000000000010';
-const alice = '00000000-0000-4000-8000-000000000001';
-const bob = '00000000-0000-4000-8000-000000000002';
+if (!token) throw new Error('Set ACCESS_TOKEN to a valid Identity bearer token');
+const group = process.env.GROUP_ID;
+const alice = process.env.PAYER_ID;
+const participants = process.env.PARTICIPANT_IDS?.split(',')
+  .map((id) => id.trim())
+  .filter(Boolean);
+if (!group || !alice || !participants?.length) {
+  throw new Error(
+    'Set GROUP_ID, PAYER_ID and comma-separated PARTICIPANT_IDS from the real Group service',
+  );
+}
 async function request(path, method = 'GET', body) {
   return fetch(base + path, {
     method,
@@ -42,7 +49,7 @@ try {
     description: 'Smoke test expense',
     totalCents: 100,
     splitMode: 'EQUAL',
-    participantIds: [alice, bob],
+    participantIds: participants,
   });
   assert.equal(response.status, 201, await response.clone().text());
   id = (await response.json()).id;

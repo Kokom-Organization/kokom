@@ -1,0 +1,529 @@
+{
+  "info": {
+    "name": "Kokom Expense — Local endpoint tests",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Development collection for the standalone Expense Compose stack. Paste fresh development tokens into aliceToken and bobToken. Requests are intended for manual learning. Existing records affect balances. Deleting an expense after recording its repayment changes the ledger again."
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{aliceToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:4005",
+      "type": "string"
+    },
+    {
+      "key": "groupId",
+      "value": "00000000-0000-4000-8000-000000000010",
+      "type": "string"
+    },
+    {
+      "key": "aliceId",
+      "value": "00000000-0000-4000-8000-000000000001",
+      "type": "string"
+    },
+    {
+      "key": "bobId",
+      "value": "00000000-0000-4000-8000-000000000002",
+      "type": "string"
+    },
+    {
+      "key": "aliceToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "bobToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "expenseId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "paymentKey",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/health",
+        "description": "",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Request ID returned\", function () { pm.expect(pm.response.headers.get(\"X-Request-Id\")).to.be.a(\"string\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 Create equal expense — saves expenseId",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/groups/{{groupId}}/expenses",
+        "description": "Creates INR 100 shared equally. expenseId is saved automatically for later requests.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"paidBy\": \"{{aliceId}}\",\n  \"description\": \"Postman dinner\",\n  \"totalCents\": 10000,\n  \"splitMode\": \"EQUAL\",\n  \"participantIds\": [\n    \"{{aliceId}}\",\n    \"{{bobId}}\"\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+              "pm.test(\"Request ID returned\", function () { pm.expect(pm.response.headers.get(\"X-Request-Id\")).to.be.a(\"string\"); });",
+              "if (pm.response.code === 201) pm.collectionVariables.set(\"expenseId\", pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 View expense",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/expenses/{{expenseId}}",
+        "description": ""
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Request ID returned\", function () { pm.expect(pm.response.headers.get(\"X-Request-Id\")).to.be.a(\"string\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 List expenses",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/groups/{{groupId}}/expenses?limit=20",
+        "description": ""
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Request ID returned\", function () { pm.expect(pm.response.headers.get(\"X-Request-Id\")).to.be.a(\"string\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 Group balances",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/groups/{{groupId}}/balances",
+        "description": ""
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Request ID returned\", function () { pm.expect(pm.response.headers.get(\"X-Request-Id\")).to.be.a(\"string\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 Suggested payments",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/groups/{{groupId}}/balances/simplified",
+        "description": ""
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Request ID returned\", function () { pm.expect(pm.response.headers.get(\"X-Request-Id\")).to.be.a(\"string\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 Edit expense — full body required",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/expenses/{{expenseId}}",
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"paidBy\": \"{{aliceId}}\",\n  \"description\": \"Postman dinner updated\",\n  \"totalCents\": 12000,\n  \"splitMode\": \"EQUAL\",\n  \"participantIds\": [\n    \"{{aliceId}}\",\n    \"{{bobId}}\"\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Request ID returned\", function () { pm.expect(pm.response.headers.get(\"X-Request-Id\")).to.be.a(\"string\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 Record Bob repayment of INR 60",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{paymentKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/groups/{{groupId}}/settlements",
+        "description": "Use after editing the example to INR 120. Reuse paymentKey to retry the same payment. Clear paymentKey only for a genuinely new recorded payment.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"fromUser\": \"{{bobId}}\",\n  \"toUser\": \"{{aliceId}}\",\n  \"amountCents\": 6000\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{bobToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (!pm.collectionVariables.get(\"paymentKey\")) pm.collectionVariables.set(\"paymentKey\", pm.variables.replaceIn(\"{{$guid}}\"));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+              "pm.test(\"Request ID returned\", function () { pm.expect(pm.response.headers.get(\"X-Request-Id\")).to.be.a(\"string\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 Retry same repayment — no duplicate",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{paymentKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/groups/{{groupId}}/settlements",
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"fromUser\": \"{{bobId}}\",\n  \"toUser\": \"{{aliceId}}\",\n  \"amountCents\": 6000\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{bobToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (!pm.collectionVariables.get(\"paymentKey\")) pm.collectionVariables.set(\"paymentKey\", pm.variables.replaceIn(\"{{$guid}}\"));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Request ID returned\", function () { pm.expect(pm.response.headers.get(\"X-Request-Id\")).to.be.a(\"string\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 List settlements",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/groups/{{groupId}}/settlements?limit=20",
+        "description": ""
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Request ID returned\", function () { pm.expect(pm.response.headers.get(\"X-Request-Id\")).to.be.a(\"string\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 Delete expense — affects balances",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": "{{baseUrl}}/api/expenses/{{expenseId}}",
+        "description": "Soft-deletes the expense. Existing settlements remain. Deleting a paid expense changes balances again, so it does not reset the whole ledger."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", function () { pm.response.to.have.status(204); });",
+              "pm.test(\"Request ID returned\", function () { pm.expect(pm.response.headers.get(\"X-Request-Id\")).to.be.a(\"string\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 Reject negative amount",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/groups/{{groupId}}/expenses",
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"paidBy\": \"{{aliceId}}\",\n  \"description\": \"Postman dinner\",\n  \"totalCents\": -100,\n  \"splitMode\": \"EQUAL\",\n  \"participantIds\": [\n    \"{{aliceId}}\",\n    \"{{bobId}}\"\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });",
+              "pm.test(\"Request ID returned\", function () { pm.expect(pm.response.headers.get(\"X-Request-Id\")).to.be.a(\"string\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13 Reject unauthenticated request",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/groups/{{groupId}}/expenses",
+        "description": "",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", function () { pm.response.to.have.status(401); });",
+              "pm.test(\"Request ID returned\", function () { pm.expect(pm.response.headers.get(\"X-Request-Id\")).to.be.a(\"string\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Optional — create exact-amount expense",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/groups/{{groupId}}/expenses",
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"paidBy\": \"{{aliceId}}\",\n  \"description\": \"Exact amounts\",\n  \"totalCents\": 10000,\n  \"splitMode\": \"AMOUNT\",\n  \"shares\": [\n    {\n      \"userId\": \"{{aliceId}}\",\n      \"shareCents\": 3000\n    },\n    {\n      \"userId\": \"{{bobId}}\",\n      \"shareCents\": 7000\n    }\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+              "pm.test(\"Request ID returned\", function () { pm.expect(pm.response.headers.get(\"X-Request-Id\")).to.be.a(\"string\"); });",
+              "if (pm.response.code === 201) pm.collectionVariables.set(\"expenseId\", pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Optional — create percentage expense",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/groups/{{groupId}}/expenses",
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"paidBy\": \"{{aliceId}}\",\n  \"description\": \"Percentage split\",\n  \"totalCents\": 10000,\n  \"splitMode\": \"PERCENTAGE\",\n  \"participants\": [\n    {\n      \"userId\": \"{{aliceId}}\",\n      \"percentage\": 30\n    },\n    {\n      \"userId\": \"{{bobId}}\",\n      \"percentage\": 70\n    }\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+              "pm.test(\"Request ID returned\", function () { pm.expect(pm.response.headers.get(\"X-Request-Id\")).to.be.a(\"string\"); });",
+              "if (pm.response.code === 201) pm.collectionVariables.set(\"expenseId\", pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+# Supply an immutable image digest, external managed databases, secret mounts and a TLS gateway.
+services:
+  expense:
+    image: ${EXPENSE_IMAGE:?Set an immutable Expense image digest}
+    init: true
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ['/tmp:size=32m,mode=1777']
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    pids_limit: 128
+    mem_limit: 512m
+    cpus: 1
+    stop_grace_period: 20s
+    ports: ['127.0.0.1:4005:4005']
+    environment:
+      NODE_ENV: production
+      AUTH_ALLOW_TEST_KEY: 'false'
+      GRPC_TLS_ENABLED: 'true'
+      DATABASE_URL: ${DATABASE_URL:?Set Expense database role URL}
+      VALKEY_URL: ${VALKEY_URL:?Set rediss URL}
+      IDENTITY_JWKS_URL: ${IDENTITY_JWKS_URL:?Set HTTPS Identity JWKS URL}
+      IDENTITY_GRPC_ADDR: ${IDENTITY_GRPC_ADDR:?Set TLS Identity gRPC address}
+      GROUP_GRPC_ADDR: ${GROUP_GRPC_ADDR:?Set TLS Group gRPC address}
+      NODE_EXTRA_CA_CERTS: /run/tls/ca.pem
+      GRPC_CA_FILE: /run/tls/ca.pem
+      GRPC_KEY_FILE: /run/tls/client-key.pem
+      GRPC_CERT_FILE: /run/tls/client-cert.pem
+      EXPENSE_SERVICE_PRIVATE_KEY_FILE: /run/secrets/expense-private.pem
+      METRICS_TOKEN: ${METRICS_TOKEN:?Set a random metrics token of at least 32 characters}
+    volumes:
+      - ${EXPENSE_TLS_DIR:?Set TLS directory}:/run/tls:ro
+      - ${EXPENSE_SERVICE_PRIVATE_KEY_FILE:?Set service private key path}:/run/secrets/expense-private.pem:ro
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          'fetch("http://127.0.0.1:4005/ready").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))',
+        ]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 3

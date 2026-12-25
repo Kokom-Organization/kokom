@@ -1,0 +1,2 @@
+# Keep the placeholder template despite the repository's broad environment ignore rule.
+!.env.example

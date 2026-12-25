@@ -1,0 +1,44 @@
+name: Expense real-service acceptance
+on:
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      EXPENSE_KEYS_DIR: ${{ runner.temp }}/expense-acceptance-keys
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Generate isolated development service credentials
+        run: |
+          node services/expense/scripts/service-keys.mjs "$EXPENSE_KEYS_DIR"
+          sudo chown 1000:1000 "$EXPENSE_KEYS_DIR/expense-private.pem"
+      - name: Build real services and deploy migrations
+        run: docker compose -p kokom-expense-acceptance -f services/expense/compose.acceptance.yml up --build -d
+      - name: Verify real service lifecycle, local load and outage recovery
+        env:
+          ACCEPTANCE_LOAD: '1'
+          ACCEPTANCE_FAULTS: '1'
+        run: node services/expense/scripts/acceptance.mjs
+      - name: Stop request worker during isolated database tests
+        run: docker compose -p kokom-expense-acceptance -f services/expense/compose.acceptance.yml stop expense
+      - name: Verify Expense persistence, retries and concurrency
+        run: docker compose -p kokom-expense-acceptance -f services/expense/compose.acceptance.yml run --rm --no-deps expense npm run test:db
+      - name: Verify Group persistence and receiver deduplication
+        run: docker compose -p kokom-expense-acceptance -f services/expense/compose.acceptance.yml exec -T -e VALKEY_TEST_URL=redis://valkey:6379 group npm run test:db
+      - name: Verify backup restoration
+        run: node services/expense/ops/verify-backup.mjs
+      - name: Show diagnostic logs on failure
+        if: failure()
+        run: docker compose -p kokom-expense-acceptance -f services/expense/compose.acceptance.yml logs --tail 80
+      - name: Stop isolated acceptance stack
+        if: always()
+        run: docker compose -p kokom-expense-acceptance -f services/expense/compose.acceptance.yml down

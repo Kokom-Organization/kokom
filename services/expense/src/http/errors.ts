@@ -52,6 +52,16 @@ export const handleError: ErrorRequestHandler = (error: unknown, _request, respo
     error instanceof ValidationError ||
     parserError === 'entity.parse.failed' ||
     parserError === 'entity.too.large';
+  if (!invalid)
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        service: 'expense',
+        event: 'request_failed',
+        requestId: response.locals.requestId,
+        errorType: error instanceof Error ? error.name : 'Unknown',
+      }),
+    );
   response.status(invalid ? 400 : 500).json({
     error: {
       code: invalid ? 'VALIDATION_FAILED' : 'INTERNAL',

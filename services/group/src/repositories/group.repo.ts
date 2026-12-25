@@ -43,6 +43,7 @@ export interface GroupRepository {
   findGroupById(id: string): Promise<GroupRecord | null>;
   renameGroup(id: string, name: string): Promise<GroupRecord>;
   disbandGroup(id: string, disbandedAt: Date): Promise<GroupRecord>;
+  wasMember(groupId: string, userId: string): Promise<boolean>;
   findMembership(groupId: string, userId: string): Promise<MembershipRecord | null>;
   listMembers(groupId: string, page: PaginationInput): Promise<MembershipRecord[]>;
   listAllMembers(groupId: string): Promise<Array<{ userId: string; role: string }>>;
@@ -128,6 +129,12 @@ export function createGroupRepository(prisma: PrismaClient): GroupRepository {
         where: { id },
         data: { disbandedAt },
       });
+    },
+
+    async wasMember(groupId, userId) {
+      return Boolean(
+        await prisma.financialMember.findUnique({ where: { groupId_userId: { groupId, userId } } }),
+      );
     },
 
     async findMembership(groupId, userId) {

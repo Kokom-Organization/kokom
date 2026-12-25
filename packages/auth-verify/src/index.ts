@@ -166,3 +166,5 @@ export function requireRole(role: Role): RequestHandler {
   defaultVerifier ??= createAuthVerifier();
   return defaultVerifier.requireRole(role);
 }
+
+export { createExpenseServiceSigner, createExpenseServiceVerifier } from './service.ts';

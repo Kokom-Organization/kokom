@@ -1,4 +1,4 @@
-# Development-only independent Expense stack.
+# Expense with real Identity and Group services running on the host or configured remote addresses.
 services:
   postgres:
     image: postgres:17
@@ -15,16 +15,6 @@ services:
       retries: 20
   valkey:
     image: valkey/valkey:8-alpine
-  fakes:
-    image: kokom-expense:local
-    build:
-      context: ../..
-      dockerfile: services/expense/Dockerfile
-    command: ['node', 'scripts/fakes.ts']
-    environment:
-      FAKE_BIND_HOST: 0.0.0.0
-    ports:
-      - '127.0.0.1:14001:4001'
   migrate:
     image: kokom-expense:local
     build:
@@ -46,18 +36,16 @@ services:
       - '127.0.0.1:5005:5005'
     environment:
       NODE_ENV: development
-      AUTH_ALLOW_TEST_KEY: 'true'
+      AUTH_ALLOW_TEST_KEY: 'false'
       GRPC_TLS_ENABLED: 'false'
       DATABASE_URL: postgresql://expense:local_expense_only@postgres:5432/expense?schema=expense
       VALKEY_URL: redis://valkey:6379
-      IDENTITY_JWKS_URL: http://fakes:4001/.well-known/jwks.json
-      IDENTITY_GRPC_ADDR: fakes:5001
-      GROUP_GRPC_ADDR: fakes:5003
+      IDENTITY_JWKS_URL: ${IDENTITY_JWKS_URL:-http://host.docker.internal:4001/.well-known/jwks.json}
+      IDENTITY_GRPC_ADDR: ${IDENTITY_GRPC_ADDR:-host.docker.internal:5001}
+      GROUP_GRPC_ADDR: ${GROUP_GRPC_ADDR:-host.docker.internal:5003}
     depends_on:
       migrate:
         condition: service_completed_successfully
-      fakes:
-        condition: service_started
       valkey:
         condition: service_started
 volumes:

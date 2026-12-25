@@ -17,6 +17,16 @@ export function createNotificationService(deps: NotificationServiceDependencies)
   const now = deps.now ?? (() => new Date());
 
   return {
+    // Durable in-app delivery. Service events deliberately do not use user-session email APIs.
+    async notifyExpense(event: {
+      eventId: string;
+      groupId: string;
+      actorId: string;
+      body: string;
+    }) {
+      return deps.notificationRepo.publishExpense(event);
+    },
+
     async listNotifications(user: AuthenticatedUser, page: PaginationInput) {
       const rows = await deps.notificationRepo.listForUser(user.id, page);
       return buildPage(rows, page.limit);

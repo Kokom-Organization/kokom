@@ -18,6 +18,7 @@ model Group {
   invites       Invite[]
   notifications Notification[]
   photos        Photo[]
+  financialMembers FinancialMember[]
 
   @@map("groups")
 }
@@ -86,4 +87,20 @@ model Photo {
 
   @@index([groupId, createdAt(sort: Desc)])
   @@map("photos")
+}
+
+model FinancialMember {
+  groupId String @map("group_id") @db.Uuid
+  userId String @map("user_id")
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  @@id([groupId, userId])
+  @@map("financial_members")
+}
+
+model ExpenseNotificationReceipt {
+  eventId String @id @map("event_id") @db.Uuid
+  fingerprint String
+  notified Int
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  @@map("expense_notification_receipts")
 }

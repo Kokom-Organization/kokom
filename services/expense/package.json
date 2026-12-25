@@ -7,10 +7,12 @@
     "node": ">=24"
   },
   "scripts": {
+    "acceptance": "node scripts/acceptance.mjs",
     "smoke": "node scripts/smoke.mjs",
     "fakes": "node scripts/fakes.ts",
     "db:seed": "node scripts/seed.ts",
-    "test:db": "node --test test/integration/*.test.mjs",
+    "test:services": "node --test test/real-services/*.test.mjs",
+    "test:db": "node --test --test-concurrency=1 test/integration/*.test.mjs",
     "db:validate": "prisma validate",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
@@ -28,6 +30,7 @@
     "typescript": "5.6.3"
   },
   "dependencies": {
+    "@kokom/auth-verify": "workspace:*",
     "@grpc/grpc-js": "^1.14.7",
     "@grpc/proto-loader": "^0.8.1",
     "@prisma/client": "6.19.0",

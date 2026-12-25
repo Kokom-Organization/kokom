@@ -10,8 +10,10 @@ export type CallClient = {
   close(): void;
 };
 
-// Consumer snapshot of Kokom v0.3 section 7; switch to proto/call/v1/call.proto once M3 merges it.
-const callProtoPath = fileURLToPath(new URL('../../contracts/call.proto', import.meta.url));
+// Shared contract owned by M3.
+const callProtoPath = fileURLToPath(
+  new URL('../../../../proto/call/v1/call.proto', import.meta.url),
+);
 
 export function createCallClient(options: {
   address: string;

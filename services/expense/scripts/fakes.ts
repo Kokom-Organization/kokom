@@ -32,7 +32,7 @@ export async function startFakes(ports = { group: 5003, identity: 5001, jwks: 40
   await new Promise<void>((resolve) => jwksServer.listen(ports.jwks, bindHost, resolve));
   function definition(file: string) {
     return grpc.loadPackageDefinition(
-      loadSync(fileURLToPath(new URL('../src/integrations/' + file, import.meta.url)), {
+      loadSync(fileURLToPath(new URL('../../../proto/' + file, import.meta.url)), {
         keepCase: false,
         defaults: true,
         arrays: true,
@@ -46,7 +46,16 @@ export async function startFakes(ports = { group: 5003, identity: 5001, jwks: 40
   let receivedAuthorization = false;
   let notifications = 0;
   const members = [fixtures.alice, fixtures.bob] as string[];
-  group.addService(definition('contracts.proto').kokom.group.v1.GroupService.service, {
+  group.addService(definition('group/v1/group.proto').kokom.group.v1.GroupService.service, {
+    getFinancialAccess(
+      call: grpc.ServerUnaryCall<{ groupId: string }, unknown>,
+      callback: grpc.sendUnaryData<unknown>,
+    ) {
+      callback(null, {
+        canRead: call.request.groupId === fixtures.group,
+        canWrite: call.request.groupId === fixtures.group,
+      });
+    },
     isMember(
       call: grpc.ServerUnaryCall<{ groupId: string; userId: string }, unknown>,
       callback: grpc.sendUnaryData<unknown>,
@@ -73,11 +82,14 @@ export async function startFakes(ports = { group: 5003, identity: 5001, jwks: 40
       callback(null, { notified: 2 });
     },
   });
-  identity.addService(definition('identity.proto').kokom.identity.v1.IdentityService.service, {
-    getEffectiveRules(_call: unknown, callback: grpc.sendUnaryData<unknown>) {
-      callback(null, { values: { 'feature.expenses': 'true' } });
+  identity.addService(
+    definition('identity/v1/identity.proto').kokom.identity.v1.IdentityService.service,
+    {
+      getEffectiveRules(_call: unknown, callback: grpc.sendUnaryData<unknown>) {
+        callback(null, { values: { 'feature.expenses': 'true' } });
+      },
     },
-  });
+  );
   async function bind(server: grpc.Server, port: number) {
     return new Promise<number>((resolve, reject) =>
       server.bindAsync(
