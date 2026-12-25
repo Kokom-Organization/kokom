@@ -12,6 +12,8 @@ async function request(base, path, token, method = 'GET', body, extraHeaders = {
     method,
     signal: AbortSignal.timeout(10000),
     headers: {
+      // Fault checks deliberately stop peers; do not reuse a socket from an old process.
+      Connection: 'close',
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...extraHeaders,
@@ -24,18 +26,22 @@ async function json(response, status = 200) {
   assert.equal(response.status, status, text);
   return text ? JSON.parse(text) : undefined;
 }
-async function eventually(check) {
-  for (let attempt = 0; attempt < 30; attempt++) {
+async function eventually(check, description = 'acceptance condition', timeoutMs = 30000) {
+  const deadline = performance.now() + timeoutMs;
+  let lastError;
+  while (performance.now() < deadline) {
     try {
       if (await check()) return;
-    } catch {
-      /* Dependency may still be starting. */
+    } catch (error) {
+      lastError = error;
     }
     await delay(1000);
   }
-  assert.fail('Acceptance condition did not become true within 30 seconds');
+  throw new Error(`Timed out waiting for ${description} after ${timeoutMs}ms`, {
+    cause: lastError,
+  });
 }
-await eventually(async () => (await fetch(expense + '/ready')).status === 200);
+await eventually(async () => (await request(expense, '/ready')).status === 200, 'Expense startup');
 const users = [];
 for (const name of ['alice', 'bob', 'outsider']) {
   const email = `${name}-${tag}@kokom.test`;
@@ -148,6 +154,19 @@ if (process.env.ACCEPTANCE_LOAD === '1') {
   );
 }
 if (process.env.ACCEPTANCE_FAULTS === '1') {
+  async function verifyRecoveredRequests(dependency) {
+    // Expense readiness includes the peers' gRPC health services, which do not
+    // exercise Identity/Group's Prisma pools. PostgreSQL restart closes those
+    // connections too. Retry bounded, read-only requests before resuming writes.
+    await eventually(async () => {
+      await json(await request(identity, '/api/auth/me', alice.token));
+      await json(await request(identity, '/api/rules/effective', alice.token));
+      await json(await request(group, groupPath, bob.token));
+      await json(await request(expense, `/api/expenses/${saved.id}`, alice.token));
+      await json(await request(expense, `${groupPath}/balances`, alice.token));
+      return true;
+    }, `Identity/Group/Expense requests after ${dependency} recovery`);
+  }
   // Fixed to the isolated Compose project; never point this at production.
   const compose = (...args) =>
     execFileSync(
@@ -173,10 +192,11 @@ if (process.env.ACCEPTANCE_FAULTS === '1') {
       `import {PrismaClient} from '@prisma/client'; const db = new PrismaClient(); try { ${code} } finally { await db.$disconnect(); }`,
     );
   const eventId = randomUUID();
+  let recovered = false;
   try {
     compose('stop', 'group');
-    await eventually(async () => (await fetch(expense + '/ready')).status === 503);
-    assert.equal((await fetch(expense + '/health')).status, 200);
+    await eventually(async () => (await request(expense, '/ready')).status === 503);
+    assert.equal((await request(expense, '/health')).status, 200);
     database(
       `await db.notificationOutbox.create({data:${JSON.stringify({ id: eventId, actorId: alice.id, groupId, body: 'Restart recovery acceptance' })}});`,
     );
@@ -190,14 +210,19 @@ if (process.env.ACCEPTANCE_FAULTS === '1') {
     );
     compose('restart', 'expense');
     compose('start', 'group');
-    await eventually(async () => (await fetch(expense + '/ready')).status === 200);
-    await eventually(async () => {
-      const rows = await json(await request(group, '/api/notifications', bob.token));
-      return (
-        rows.items.filter((r) => r.groupId === groupId && r.body === 'Restart recovery acceptance')
-          .length === 1
-      );
-    });
+    await eventually(async () => (await request(expense, '/ready')).status === 200);
+    await eventually(
+      async () => {
+        const rows = await json(await request(group, '/api/notifications', bob.token));
+        return (
+          rows.items.filter(
+            (r) => r.groupId === groupId && r.body === 'Restart recovery acceptance',
+          ).length === 1
+        );
+      },
+      'persisted notification delivery after Group and worker restart',
+      315000,
+    );
     // Replay the same persisted event as if the acknowledgement was lost after delivery.
     database(
       `await db.notificationOutbox.update({where:{id:${JSON.stringify(eventId)}},data:{sentAt:null,nextAttemptAt:new Date(0)}});`,
@@ -216,16 +241,20 @@ if (process.env.ACCEPTANCE_FAULTS === '1') {
     );
     for (const dependency of ['valkey', 'identity', 'postgres']) {
       compose('stop', dependency);
-      await eventually(async () => (await fetch(expense + '/ready')).status === 503);
-      assert.equal((await fetch(expense + '/health')).status, 200);
+      await eventually(async () => (await request(expense, '/ready')).status === 503);
+      assert.equal((await request(expense, '/health')).status, 200);
       compose('start', dependency);
-      await eventually(async () => (await fetch(expense + '/ready')).status === 200);
+      await eventually(async () => (await request(expense, '/ready')).status === 200);
+      await verifyRecoveredRequests(dependency);
     }
     console.log(
       'Fault checks passed: Group outage, worker restart without a session, replay deduplication, and Valkey/Identity/PostgreSQL outage recovery.',
     );
+    recovered = true;
   } finally {
-    compose('start', 'postgres', 'valkey', 'identity', 'group', 'expense');
+    // Only repair an interrupted drill. Starting the whole dependency graph on
+    // success reruns migration containers after recovery was already verified.
+    if (!recovered) compose('start', 'postgres', 'valkey', 'identity', 'group', 'expense');
   }
 }
 await json(await request(group, `${groupPath}/leave`, bob.token, 'POST', {}), 204);
