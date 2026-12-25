@@ -9,14 +9,14 @@ jobs:
   acceptance:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      EXPENSE_KEYS_DIR: ${{ runner.temp }}/expense-acceptance-keys
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Configure temporary service key directory
+        run: echo "EXPENSE_KEYS_DIR=$RUNNER_TEMP/expense-acceptance-keys" >> "$GITHUB_ENV"
       - name: Generate isolated development service credentials
         run: |
           node services/expense/scripts/service-keys.mjs "$EXPENSE_KEYS_DIR"

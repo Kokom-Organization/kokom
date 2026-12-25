@@ -11,9 +11,23 @@ export function createBalanceCache(url: string) {
     },
   });
   client.on('error', () => {});
+  let settleInitial: () => void;
+  const initialConnection = new Promise<void>((resolve) => {
+    const settle = () => {
+      clearTimeout(timeout);
+      client.off('ready', settle);
+      client.off('error', settle);
+      resolve();
+    };
+    const timeout = setTimeout(settle, 1500).unref();
+    settleInitial = settle;
+    client.once('ready', settle);
+    client.once('error', settle);
+  });
   void client.connect().catch(() => undefined);
   const cache: BalanceCache = {
     async get(key) {
+      await initialConnection;
       return client.isReady ? client.get(key) : null;
     },
     async set(key, value) {
@@ -31,13 +45,17 @@ export function createBalanceCache(url: string) {
     },
     keyStore: {
       async get(key: string) {
+        await initialConnection;
         return client.isReady ? client.get(key) : null;
       },
       async set(key: string, value: string, ttlSeconds: number) {
-        if (client.isReady) await client.set(key, value, { EX: ttlSeconds });
+        await initialConnection;
+        if (!client.isReady) throw new Error('Public-key cache unavailable');
+        await client.set(key, value, { EX: ttlSeconds });
       },
     },
     async close() {
+      settleInitial();
       if (client.isOpen) client.destroy();
     },
   };
