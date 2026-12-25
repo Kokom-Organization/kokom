@@ -1,5 +1,19 @@
 # Development gateway (M3)
 
+For multiple replicas, each `GATEWAY_*_ADDR` accepts comma-separated
+`hostname:port` entries without spaces. For example,
+`GATEWAY_IDENTITY_ADDR=identity-a:4001,identity-b:4001` and
+`GATEWAY_LOCATION_ADDR=location-a:4002,location-b:4002`.
+Identity and Location use `ip_hash` so Socket.IO polling and WebSocket upgrades
+stay on the same replica. Other upstreams use round robin. Docker DNS updates
+still work, and every address is validated before rendering Nginx configuration.
+The gateway uses the real peer IP; client-supplied forwarding headers cannot
+choose an affinity identity. Clients behind one NAT can share a replica.
+Sticky sessions do not provide cross-replica event broadcasts: M1's Socket.IO
+services still need a shared adapter for broadcasting across processes.
+Tests exercise polling and actual polling-to-WebSocket upgrades against two
+running replicas for both `/ws/rules` and `/ws/location`.
+
 Nginx exposes the application's HTTP API and Socket.IO endpoints at `http://localhost:8080`. The gateway forwards the original path, query, method, body, bearer token and idempotency key. Each backend continues to verify authentication and permissions.
 
 ## Start the gateway

@@ -8,6 +8,16 @@ validate_gateway_address() {
     gateway_port=${2##*:}
     [ "$gateway_port" -ge 1 ] && [ "$gateway_port" -le 65535 ] || fail_gateway "$1 port is out of range"
 }
+gateway_servers() {
+    case ",$2," in *,,*) fail_gateway "$1 contains an empty upstream" ;; esac
+    gateway_saved_ifs=$IFS
+    IFS=,
+    for gateway_address in $2; do
+        validate_gateway_address "$1" "$gateway_address"
+        printf 'server %s resolve; ' "$gateway_address"
+    done
+    IFS=$gateway_saved_ifs
+}
 validate_gateway_number() {
     printf '%s' "$2" | grep -Eq '^[0-9]{1,5}$' || fail_gateway "$1 must be a positive integer"
     [ "$2" -ge 1 ] && [ "$2" -le 10000 ] || fail_gateway "$1 must be between 1 and 10000"
@@ -25,12 +35,12 @@ validate_gateway_number() {
 : "${GATEWAY_AUTH_BURST:=5}"
 : "${GATEWAY_CORS_ORIGINS:=http://localhost:5173,http://127.0.0.1:5173}"
 
-validate_gateway_address GATEWAY_IDENTITY_ADDR "$GATEWAY_IDENTITY_ADDR"
-validate_gateway_address GATEWAY_LOCATION_ADDR "$GATEWAY_LOCATION_ADDR"
-validate_gateway_address GATEWAY_GROUP_ADDR "$GATEWAY_GROUP_ADDR"
-validate_gateway_address GATEWAY_EVENT_ADDR "$GATEWAY_EVENT_ADDR"
-validate_gateway_address GATEWAY_EXPENSE_ADDR "$GATEWAY_EXPENSE_ADDR"
-validate_gateway_address GATEWAY_CALL_ADDR "$GATEWAY_CALL_ADDR"
+GATEWAY_IDENTITY_SERVERS=$(gateway_servers GATEWAY_IDENTITY_ADDR "$GATEWAY_IDENTITY_ADDR")
+GATEWAY_LOCATION_SERVERS=$(gateway_servers GATEWAY_LOCATION_ADDR "$GATEWAY_LOCATION_ADDR")
+GATEWAY_GROUP_SERVERS=$(gateway_servers GATEWAY_GROUP_ADDR "$GATEWAY_GROUP_ADDR")
+GATEWAY_EVENT_SERVERS=$(gateway_servers GATEWAY_EVENT_ADDR "$GATEWAY_EVENT_ADDR")
+GATEWAY_EXPENSE_SERVERS=$(gateway_servers GATEWAY_EXPENSE_ADDR "$GATEWAY_EXPENSE_ADDR")
+GATEWAY_CALL_SERVERS=$(gateway_servers GATEWAY_CALL_ADDR "$GATEWAY_CALL_ADDR")
 validate_gateway_number GATEWAY_API_RATE "$GATEWAY_API_RATE"
 validate_gateway_number GATEWAY_API_BURST "$GATEWAY_API_BURST"
 validate_gateway_number GATEWAY_AUTH_RATE "$GATEWAY_AUTH_RATE"
@@ -50,3 +60,6 @@ IFS=$gateway_old_ifs
 export GATEWAY_IDENTITY_ADDR GATEWAY_LOCATION_ADDR GATEWAY_GROUP_ADDR
 export GATEWAY_EVENT_ADDR GATEWAY_EXPENSE_ADDR GATEWAY_CALL_ADDR
 export GATEWAY_API_RATE GATEWAY_API_BURST GATEWAY_AUTH_RATE GATEWAY_AUTH_BURST GATEWAY_CORS_REGEX
+
+export GATEWAY_IDENTITY_SERVERS GATEWAY_LOCATION_SERVERS GATEWAY_GROUP_SERVERS
+export GATEWAY_EVENT_SERVERS GATEWAY_EXPENSE_SERVERS GATEWAY_CALL_SERVERS

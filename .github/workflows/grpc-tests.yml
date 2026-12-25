@@ -1,0 +1,31 @@
+name: Shared gRPC and proto checks
+on:
+  push:
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  grpc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npx --yes pnpm@9.15.0 install --frozen-lockfile
+      - run: npx prettier --check packages/grpc
+      - run: npx --yes pnpm@9.15.0 --filter @kokom/grpc typecheck
+      - run: npx --yes pnpm@9.15.0 --filter @kokom/grpc test
+  proto:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Lint published proto contracts with Buf
+        run: docker run --rm -v "$PWD:/workspace:ro" -w /workspace bufbuild/buf:1.50.0 lint
+      - name: Build the complete descriptor set
+        run: docker run --rm -v "$PWD:/workspace:ro" -w /workspace bufbuild/buf:1.50.0 build -o /tmp/kokom.binpb

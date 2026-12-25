@@ -166,3 +166,5 @@ dist/
 keys/
 *.pem
 agent.md
+# Local stack credentials
+.local/

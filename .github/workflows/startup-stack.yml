@@ -1,0 +1,49 @@
+name: Shared startup stack
+on:
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  startup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      STACK_PROJECT: kokom-shared-ci
+      POSTGRES_PORT: '25433'
+      VALKEY_PORT: '26379'
+      GATEWAY_PORT: '28080'
+      LIVEKIT_HTTP_PORT: '27880'
+      LIVEKIT_PUBLIC_URL: ws://127.0.0.1:27880
+      LIVEKIT_TCP_PORT: '27881'
+      LIVEKIT_UDP_START: '51000'
+      LIVEKIT_UDP_END: '51020'
+      COMPOSE_PARALLEL_LIMIT: '2'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Build and boot the complete development stack
+        run: node scripts/stack.mjs up
+      - name: Verify initialization, API routing and real peers
+        run: node scripts/stack.mjs check
+      - name: Verify repeat startup preserves keys and data
+        run: |
+          node scripts/stack.mjs down
+          node scripts/stack.mjs up
+          node scripts/stack.mjs check
+      - name: Verify live readiness after Identity replacement
+        run: |
+          docker compose --env-file .local/stack.env -p "$STACK_PROJECT" up -d --no-deps --force-recreate --wait --wait-timeout 120 identity
+          node scripts/stack.mjs check
+      - name: Diagnostic state and logs
+        if: failure()
+        run: |
+          node scripts/stack.mjs ps
+          node scripts/stack.mjs logs
+      - name: Stop disposable CI stack
+        if: always()
+        run: node scripts/stack.mjs down --volumes

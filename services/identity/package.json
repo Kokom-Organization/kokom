@@ -36,6 +36,7 @@
     "@types/node": "24",
     "prisma": "6.19.0",
     "socket.io-client": "^4.8.4",
-    "typescript": "5.6.3"
+    "typescript": "5.6.3",
+    "@kokom/testing": "workspace:*"
   }
 }

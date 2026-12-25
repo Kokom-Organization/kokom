@@ -1,0 +1,32 @@
+{
+  "name": "@kokom/testing",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./fixtures": "./src/fixtures.ts"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.mjs",
+    "fakes": "node src/cli.ts fakes",
+    "token": "node src/cli.ts token",
+    "fixtures": "node src/cli.ts fixtures"
+  },
+  "dependencies": {
+    "@grpc/grpc-js": "^1.14.7",
+    "@grpc/proto-loader": "^0.8.1",
+    "grpc-health-check": "^2.1.0",
+    "jose": "^6.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "24",
+    "typescript": "5.6.3",
+    "@kokom/auth-verify": "workspace:*",
+    "@kokom/grpc": "workspace:*"
+  }
+}

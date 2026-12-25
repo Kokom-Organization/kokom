@@ -1,9 +1,9 @@
 import { PrismaClient } from '@prisma/client';
 
-// Shared fixed UUIDs aligned with services/identity/prisma/seed.ts and apps/web dummy fixtures.
-const ALICE_ID = '00000000-0000-4000-8000-000000000001';
-const BOB_ID = '00000000-0000-4000-8000-000000000002';
-const SHARED_GROUP_ID = '10000000-0000-4000-8000-000000000001';
+import { fixtures } from '@kokom/testing/fixtures';
+const ALICE_ID = fixtures.alice;
+const BOB_ID = fixtures.bob;
+const SHARED_GROUP_ID = fixtures.group;
 
 async function main() {
   if (process.env.NODE_ENV === 'production') {

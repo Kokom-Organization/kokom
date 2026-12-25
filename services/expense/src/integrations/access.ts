@@ -86,6 +86,16 @@ export function createAccess(env: NodeJS.ProcessEnv = process.env, keyStore?: Pu
         { deadline: Date.now() + 2000 },
         (error: grpc.ServiceError | null, result: T) => {
           if (!error) return resolve(result);
+          console.warn(
+            JSON.stringify({
+              level: 'warn',
+              service: 'expense',
+              event: 'dependency_rpc_failed',
+              dependency: target === group ? 'group' : 'identity',
+              method,
+              grpcCode: error.code,
+            }),
+          );
           const map: Record<number, [number, string]> = {
             3: [400, 'VALIDATION_FAILED'],
             16: [401, 'UNAUTHORIZED'],
@@ -153,7 +163,9 @@ export function createAccess(env: NodeJS.ProcessEnv = process.env, keyStore?: Pu
           requiredClaims: ['sub', 'exp', 'iat'],
         });
         if (
-          protectedHeader.kid?.startsWith('expense-local-test') &&
+          ['expense-local-test', 'kokom-test-'].some((prefix) =>
+            protectedHeader.kid?.startsWith(prefix),
+          ) &&
           env.AUTH_ALLOW_TEST_KEY !== 'true'
         )
           throw new Error('Test keys disabled');
@@ -221,8 +233,8 @@ export function createAccess(env: NodeJS.ProcessEnv = process.env, keyStore?: Pu
     async ready() {
       await signServiceToken;
       await jwks.warmup();
-      await Promise.all(
-        healthClients.map(
+      await Promise.all([
+        ...healthClients.map(
           (target) =>
             new Promise<void>((resolve, reject) => {
               target.check(
@@ -236,7 +248,15 @@ export function createAccess(env: NodeJS.ProcessEnv = process.env, keyStore?: Pu
               );
             }),
         ),
-      );
+        ...[group, identity].map(
+          (target) =>
+            new Promise<void>((resolve, reject) => {
+              target.waitForReady(Date.now() + 1500, (error) =>
+                error ? reject(error) : resolve(),
+              );
+            }),
+        ),
+      ]);
     },
     close() {
       for (const target of healthClients) target.close();

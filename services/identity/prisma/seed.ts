@@ -2,45 +2,8 @@ import { PrismaClient } from '@prisma/client';
 import { hashPassword } from '../src/services/password.service.ts';
 import { DEFAULT_GLOBAL_RULES } from '../src/types.ts';
 
-// Shared fixed UUIDs aligned with services/expense/scripts/fakes.ts and docs/database/product-decisions.md.
-const FIXTURES = [
-  {
-    id: '00000000-0000-4000-8000-000000000001',
-    email: 'alice@kokom.test',
-    name: 'Alice',
-    dateOfBirth: '1995-04-12',
-    region: 'IN',
-    organization: 'test',
-    role: 'USER',
-  },
-  {
-    id: '00000000-0000-4000-8000-000000000002',
-    email: 'bob@kokom.test',
-    name: 'Bob',
-    dateOfBirth: '1994-08-23',
-    region: 'IN',
-    organization: 'test',
-    role: 'USER',
-  },
-  {
-    id: '00000000-0000-4000-8000-000000000003',
-    email: 'charlie@kokom.test',
-    name: 'Charlie',
-    dateOfBirth: '1996-11-05',
-    region: 'IN',
-    organization: 'test',
-    role: 'USER',
-  },
-  {
-    id: '00000000-0000-4000-8000-000000000099',
-    email: 'admin@kokom.test',
-    name: 'Admin',
-    dateOfBirth: '1990-01-01',
-    region: 'IN',
-    organization: 'test',
-    role: 'ADMIN',
-  },
-] as const;
+import { TEST_USERS } from '@kokom/testing/fixtures';
+const FIXTURES = Object.values(TEST_USERS);
 
 async function main() {
   if (process.env.NODE_ENV === 'production') {

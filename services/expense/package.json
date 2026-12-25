@@ -27,7 +27,8 @@
     "@types/express": "5",
     "@types/node": "24",
     "prisma": "6.19.0",
-    "typescript": "5.6.3"
+    "typescript": "5.6.3",
+    "@kokom/testing": "workspace:*"
   },
   "dependencies": {
     "@kokom/auth-verify": "workspace:*",

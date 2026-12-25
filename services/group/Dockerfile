@@ -8,6 +8,7 @@ COPY proto/group/v1/group.proto ./proto/group/v1/group.proto
 COPY packages/auth-verify ./packages/auth-verify
 COPY packages/rules ./packages/rules
 COPY packages/grpc ./packages/grpc
+COPY packages/testing ./packages/testing
 COPY services/group ./services/group
 RUN pnpm install --frozen-lockfile --filter @kokom/group...
 RUN pnpm --filter @kokom/group build

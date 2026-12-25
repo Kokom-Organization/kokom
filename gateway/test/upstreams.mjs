@@ -28,6 +28,7 @@ for (const [index, name] of names.entries()) {
             }
           : {
               service: name,
+              replica: process.env.HOSTNAME,
               method: request.method,
               path: request.url,
               authorization: request.headers.authorization,
@@ -46,6 +47,7 @@ for (const [index, name] of names.entries()) {
       socket.on('echo', (value, acknowledge) =>
         acknowledge({
           service: name,
+          replica: process.env.HOSTNAME,
           value,
           authorization: socket.handshake.headers.authorization,
           groupId: socket.handshake.query.groupId,

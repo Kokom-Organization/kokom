@@ -1,6 +1,6 @@
 import express from 'express';
 import type { AuthVerifier } from '@kokom/auth-verify';
-import { createLogger, identifyRequest, errorHandler } from '@kokom/common';
+import { createLogger, identifyRequest, errorHandler, healthRouter } from '@kokom/common';
 import { callRoutes } from './http/routes/call.routes.ts';
 import { createCallController } from './http/controllers/call.controller.ts';
 import type { CallService } from './services/call.service.ts';
@@ -21,7 +21,7 @@ export function createApp(deps: {
     response.setHeader('X-Content-Type-Options', 'nosniff');
     next();
   });
-  app.get('/health', (_request, response) => response.json({ status: 'ok', service: 'call' }));
+  app.use(healthRouter('call'));
   app.get('/ready', async (_request, response) => {
     const ready = (await deps.ready?.().catch(() => false)) ?? false;
     response

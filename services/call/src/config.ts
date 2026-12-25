@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { loadEnv } from '@kokom/common';
 const flag = z
   .enum(['true', 'false'])
   .default('false')
@@ -25,12 +26,7 @@ const schema = z.object({
 });
 export type Config = z.infer<typeof schema>;
 export function loadConfig(env: NodeJS.ProcessEnv) {
-  const parsed = schema.safeParse(env);
-  if (!parsed.success)
-    throw new Error(
-      'Invalid Call configuration: ' + parsed.error.issues.map((e) => e.path.join('.')).join(', '),
-    );
-  const config = parsed.data;
+  const config = loadEnv(schema, env, 'Call');
   if (
     config.GRPC_TLS_ENABLED &&
     (!config.GRPC_KEY_FILE || !config.GRPC_CERT_FILE || !config.GRPC_CA_FILE)

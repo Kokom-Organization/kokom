@@ -292,6 +292,66 @@ test('Socket.IO polling and WebSocket upgrades work for rules and location, incl
   }
 });
 
+test('two upstream replicas preserve Socket.IO polling affinity and upgrade for both channels', async () => {
+  const second = `gateway-replica-${suffix}`;
+  await startBackend(second);
+  const replicated = await startGateway(`gateway-replicated-${suffix}`, backend, {
+    GATEWAY_IDENTITY_ADDR: `${backend}:4001,${second}:4001`,
+    GATEWAY_LOCATION_ADDR: `${backend}:4002,${second}:4002`,
+  });
+  const config = await docker('exec', `gateway-replicated-${suffix}`, 'nginx', '-T');
+  for (const service of ['identity', 'location']) {
+    assert.match(config, new RegExp(`upstream ${service} \\{[^}]*ip_hash;`));
+  }
+  assert.ok(config.includes(`server ${second}:4001 resolve;`));
+  assert.ok(config.includes(`server ${second}:4002 resolve;`));
+  // Verify both replicas are running, even though this client IP stays on one.
+  for (const name of [backend, second]) {
+    await docker(
+      'exec',
+      name,
+      'node',
+      '-e',
+      "fetch('http://127.0.0.1:4001/health').then(r=>{if(!r.ok)process.exit(1)})",
+    );
+  }
+  for (const path of ['/ws/rules', '/ws/location']) {
+    for (const upgrade of [false, true]) {
+      const socket = io(replicated, {
+        path,
+        transports: upgrade ? ['polling', 'websocket'] : ['polling'],
+        upgrade,
+        reconnection: false,
+        timeout: 5000,
+        auth: { accessToken: 'replica-fixture-token' },
+        extraHeaders: { Origin: origin },
+      });
+      try {
+        await new Promise((resolve, reject) => {
+          socket.once('connect', resolve);
+          socket.once('connect_error', reject);
+        });
+        const replicas = new Set();
+        for (let i = 0; i < 8; i++) {
+          const reply = await socket.timeout(5000).emitWithAck('echo', `message-${i}`);
+          assert.equal(reply.value, `message-${i}`);
+          assert.ok(reply.replica);
+          replicas.add(reply.replica);
+        }
+        if (upgrade)
+          await eventually(
+            async () => socket.io.engine.transport.name === 'websocket',
+            'polling to WebSocket upgrade',
+          );
+        else assert.equal(socket.io.engine.transport.name, 'polling');
+        assert.equal(replicas.size, 1, 'all polling and upgrade requests must stay on one replica');
+      } finally {
+        socket.disconnect();
+      }
+    }
+  }
+});
+
 test('API and auth rate limits return JSON 429 and cannot be bypassed with forwarded IP headers', async () => {
   const limited = await startGateway(`gateway-limited-${suffix}`, backend, {
     GATEWAY_API_RATE: '1',
@@ -341,6 +401,8 @@ test('unsafe origin and upstream configuration are rejected at startup', async (
   for (const environment of [
     'GATEWAY_CORS_ORIGINS=*',
     'GATEWAY_GROUP_ADDR=host:4003;return 200',
+    'GATEWAY_IDENTITY_ADDR=host:4001,host:4001;return 200',
+    'GATEWAY_LOCATION_ADDR=host:4002,,other:4002',
     'GATEWAY_API_RATE=0',
   ]) {
     await assert.rejects(

@@ -1,0 +1,437 @@
+# Full local stack: healthy infrastructure -> init -> all migrations -> seed -> six APIs -> gateway.
+name: 'kokom-shared'
+include:
+  - './docker-compose.infra.yml'
+services:
+  key-init:
+    image: 'kokom-identity:shared'
+    pull_policy: 'never'
+    build:
+      context: '.'
+      dockerfile: 'services/identity/Dockerfile'
+    user: '0:0'
+    command:
+      - 'node'
+      - '/bootstrap/init-stack-keys.mjs'
+    volumes:
+      - './scripts/init-stack-keys.mjs:/bootstrap/init-stack-keys.mjs:ro'
+      - 'identity_keys:/identity-keys'
+      - 'expense_private:/expense-private'
+      - 'expense_public:/expense-public'
+    depends_on:
+      postgres:
+        condition: 'service_healthy'
+      valkey:
+        condition: 'service_healthy'
+      floci:
+        condition: 'service_healthy'
+      livekit:
+        condition: 'service_healthy'
+      floci-init:
+        condition: 'service_completed_successfully'
+    restart: 'no'
+  migrate-identity:
+    image: 'kokom-identity:shared'
+    pull_policy: 'never'
+    build:
+      context: '.'
+      dockerfile: 'services/identity/Dockerfile'
+    command:
+      - 'node_modules/.bin/prisma'
+      - 'migrate'
+      - 'deploy'
+    environment:
+      DATABASE_URL: 'postgresql://kokom:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/kokom?schema=identity'
+    depends_on:
+      key-init:
+        condition: 'service_completed_successfully'
+    restart: 'no'
+  migrate-location:
+    image: 'kokom-location:shared'
+    pull_policy: 'never'
+    build:
+      context: '.'
+      dockerfile: 'services/location/Dockerfile'
+    command:
+      - 'node_modules/.bin/prisma'
+      - 'migrate'
+      - 'deploy'
+    environment:
+      DATABASE_URL: 'postgresql://kokom:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/kokom?schema=location'
+    depends_on:
+      key-init:
+        condition: 'service_completed_successfully'
+    restart: 'no'
+  migrate-group:
+    image: 'kokom-group:shared'
+    pull_policy: 'never'
+    build:
+      context: '.'
+      dockerfile: 'services/group/Dockerfile'
+    command:
+      - 'node_modules/.bin/prisma'
+      - 'migrate'
+      - 'deploy'
+    environment:
+      DATABASE_URL: 'postgresql://kokom:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/kokom?schema=group'
+    depends_on:
+      key-init:
+        condition: 'service_completed_successfully'
+    restart: 'no'
+  migrate-event:
+    image: 'kokom-event:shared'
+    pull_policy: 'never'
+    build:
+      context: '.'
+      dockerfile: 'services/event/Dockerfile'
+    command:
+      - 'node_modules/.bin/prisma'
+      - 'migrate'
+      - 'deploy'
+    environment:
+      DATABASE_URL: 'postgresql://kokom:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/kokom?schema=event'
+    depends_on:
+      key-init:
+        condition: 'service_completed_successfully'
+    restart: 'no'
+  migrate-expense:
+    image: 'kokom-expense:shared'
+    pull_policy: 'never'
+    build:
+      context: '.'
+      dockerfile: 'services/expense/Dockerfile'
+    command:
+      - 'node_modules/.bin/prisma'
+      - 'migrate'
+      - 'deploy'
+    environment:
+      DATABASE_URL: 'postgresql://kokom:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/kokom?schema=expense'
+    depends_on:
+      key-init:
+        condition: 'service_completed_successfully'
+    restart: 'no'
+  migrate-call:
+    image: 'kokom-call:shared'
+    pull_policy: 'never'
+    build:
+      context: '.'
+      dockerfile: 'services/call/Dockerfile'
+    command:
+      - 'node_modules/.bin/prisma'
+      - 'migrate'
+      - 'deploy'
+    environment:
+      DATABASE_URL: 'postgresql://kokom:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/kokom?schema=call'
+    depends_on:
+      key-init:
+        condition: 'service_completed_successfully'
+    restart: 'no'
+  seed:
+    image: 'kokom-identity:shared'
+    pull_policy: 'never'
+    command:
+      - 'node'
+      - 'prisma/seed.ts'
+    environment:
+      DATABASE_URL: 'postgresql://kokom:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/kokom?schema=identity'
+      NODE_ENV: 'development'
+      SEED_DEV_PASSWORD: '${SEED_DEV_PASSWORD:?Set SEED_DEV_PASSWORD}'
+    depends_on:
+      migrate-identity:
+        condition: 'service_completed_successfully'
+      migrate-location:
+        condition: 'service_completed_successfully'
+      migrate-group:
+        condition: 'service_completed_successfully'
+      migrate-event:
+        condition: 'service_completed_successfully'
+      migrate-expense:
+        condition: 'service_completed_successfully'
+      migrate-call:
+        condition: 'service_completed_successfully'
+    restart: 'no'
+  identity:
+    image: 'kokom-identity:shared'
+    pull_policy: 'never'
+    init: true
+    environment:
+      NODE_ENV: 'development'
+      DATABASE_URL: 'postgresql://kokom:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/kokom?schema=identity'
+      VALKEY_URL: 'redis://valkey:6379'
+      HTTP_PORT: '4001'
+      GRPC_PORT: '5001'
+      AUTH_ALLOW_TEST_KEY: 'false'
+      GRPC_TLS_ENABLED: 'false'
+      KEY_DIR: '/identity-keys'
+    depends_on:
+      seed:
+        condition: 'service_completed_successfully'
+      postgres:
+        condition: 'service_healthy'
+      valkey:
+        condition: 'service_healthy'
+      floci:
+        condition: 'service_healthy'
+      livekit:
+        condition: 'service_healthy'
+    healthcheck:
+      test:
+        - 'CMD'
+        - 'node'
+        - '-e'
+        - "fetch('http://127.0.0.1:4001/health',{signal:AbortSignal.timeout(2000)}).then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+      interval: '5s'
+      timeout: '4s'
+      start_period: '10s'
+      retries: 30
+    restart: 'no'
+    volumes:
+      - 'identity_keys:/identity-keys'
+  location:
+    image: 'kokom-location:shared'
+    pull_policy: 'never'
+    init: true
+    environment:
+      NODE_ENV: 'development'
+      DATABASE_URL: 'postgresql://kokom:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/kokom?schema=location'
+      VALKEY_URL: 'redis://valkey:6379'
+      HTTP_PORT: '4002'
+      GRPC_PORT: '5002'
+      AUTH_ALLOW_TEST_KEY: 'false'
+      GRPC_TLS_ENABLED: 'false'
+      IDENTITY_JWKS_URL: 'http://identity:4001/.well-known/jwks.json'
+      IDENTITY_GRPC_ADDR: 'identity:5001'
+      GROUP_GRPC_ADDR: 'group:5003'
+    depends_on:
+      seed:
+        condition: 'service_completed_successfully'
+      postgres:
+        condition: 'service_healthy'
+      valkey:
+        condition: 'service_healthy'
+      floci:
+        condition: 'service_healthy'
+      livekit:
+        condition: 'service_healthy'
+      identity:
+        condition: 'service_healthy'
+      group:
+        condition: 'service_healthy'
+    healthcheck:
+      test:
+        - 'CMD'
+        - 'node'
+        - '-e'
+        - "fetch('http://127.0.0.1:4002/health',{signal:AbortSignal.timeout(2000)}).then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+      interval: '5s'
+      timeout: '4s'
+      start_period: '10s'
+      retries: 30
+    restart: 'no'
+  group:
+    image: 'kokom-group:shared'
+    pull_policy: 'never'
+    init: true
+    environment:
+      NODE_ENV: 'development'
+      DATABASE_URL: 'postgresql://kokom:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/kokom?schema=group'
+      VALKEY_URL: 'redis://valkey:6379'
+      HTTP_PORT: '4003'
+      GRPC_PORT: '5003'
+      AUTH_ALLOW_TEST_KEY: 'false'
+      GRPC_TLS_ENABLED: 'false'
+      IDENTITY_JWKS_URL: 'http://identity:4001/.well-known/jwks.json'
+      IDENTITY_GRPC_ADDR: 'identity:5001'
+      MINIO_ENDPOINT: '${AWS_ENDPOINT_URL:-http://s3.localhost.floci.io:4566}'
+      MINIO_ACCESS_KEY: 'test'
+      MINIO_SECRET_KEY: 'test'
+      MINIO_BUCKET: '${S3_BUCKET:-kokom-photos}'
+      EXPENSE_SERVICE_PUBLIC_KEY_FILES: '/expense-public/expense-public.pem'
+    depends_on:
+      seed:
+        condition: 'service_completed_successfully'
+      postgres:
+        condition: 'service_healthy'
+      valkey:
+        condition: 'service_healthy'
+      floci:
+        condition: 'service_healthy'
+      livekit:
+        condition: 'service_healthy'
+      identity:
+        condition: 'service_healthy'
+    healthcheck:
+      test:
+        - 'CMD'
+        - 'node'
+        - '-e'
+        - "fetch('http://127.0.0.1:4003/health',{signal:AbortSignal.timeout(2000)}).then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+      interval: '5s'
+      timeout: '4s'
+      start_period: '10s'
+      retries: 30
+    restart: 'no'
+    volumes:
+      - 'expense_public:/expense-public:ro'
+  event:
+    image: 'kokom-event:shared'
+    pull_policy: 'never'
+    init: true
+    environment:
+      NODE_ENV: 'development'
+      DATABASE_URL: 'postgresql://kokom:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/kokom?schema=event'
+      VALKEY_URL: 'redis://valkey:6379'
+      HTTP_PORT: '4004'
+      GRPC_PORT: '5004'
+      AUTH_ALLOW_TEST_KEY: 'false'
+      GRPC_TLS_ENABLED: 'false'
+      IDENTITY_JWKS_URL: 'http://identity:4001/.well-known/jwks.json'
+      IDENTITY_GRPC_ADDR: 'identity:5001'
+      GROUP_GRPC_ADDR: 'group:5003'
+      CALL_GRPC_ADDR: 'call:5006'
+    depends_on:
+      seed:
+        condition: 'service_completed_successfully'
+      postgres:
+        condition: 'service_healthy'
+      valkey:
+        condition: 'service_healthy'
+      floci:
+        condition: 'service_healthy'
+      livekit:
+        condition: 'service_healthy'
+      identity:
+        condition: 'service_healthy'
+      group:
+        condition: 'service_healthy'
+      call:
+        condition: 'service_healthy'
+    healthcheck:
+      test:
+        - 'CMD'
+        - 'node'
+        - '-e'
+        - "fetch('http://127.0.0.1:4004/health',{signal:AbortSignal.timeout(2000)}).then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+      interval: '5s'
+      timeout: '4s'
+      start_period: '10s'
+      retries: 30
+    restart: 'no'
+  expense:
+    image: 'kokom-expense:shared'
+    pull_policy: 'never'
+    init: true
+    environment:
+      NODE_ENV: 'development'
+      DATABASE_URL: 'postgresql://kokom:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/kokom?schema=expense'
+      VALKEY_URL: 'redis://valkey:6379'
+      HTTP_PORT: '4005'
+      GRPC_PORT: '5005'
+      AUTH_ALLOW_TEST_KEY: 'false'
+      GRPC_TLS_ENABLED: 'false'
+      IDENTITY_JWKS_URL: 'http://identity:4001/.well-known/jwks.json'
+      IDENTITY_GRPC_ADDR: 'identity:5001'
+      GROUP_GRPC_ADDR: 'group:5003'
+      EXPENSE_SERVICE_PRIVATE_KEY_FILE: '/expense-private/expense-private.pem'
+    depends_on:
+      seed:
+        condition: 'service_completed_successfully'
+      postgres:
+        condition: 'service_healthy'
+      valkey:
+        condition: 'service_healthy'
+      floci:
+        condition: 'service_healthy'
+      livekit:
+        condition: 'service_healthy'
+      identity:
+        condition: 'service_healthy'
+      group:
+        condition: 'service_healthy'
+    healthcheck:
+      test:
+        - 'CMD'
+        - 'node'
+        - '-e'
+        - "fetch('http://127.0.0.1:4005/ready',{signal:AbortSignal.timeout(2000)}).then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+      interval: '5s'
+      timeout: '4s'
+      start_period: '10s'
+      retries: 30
+    restart: 'no'
+    volumes:
+      - 'expense_private:/expense-private:ro'
+  call:
+    image: 'kokom-call:shared'
+    pull_policy: 'never'
+    init: true
+    environment:
+      NODE_ENV: 'development'
+      DATABASE_URL: 'postgresql://kokom:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/kokom?schema=call'
+      VALKEY_URL: 'redis://valkey:6379'
+      HTTP_PORT: '4006'
+      GRPC_PORT: '5006'
+      AUTH_ALLOW_TEST_KEY: 'false'
+      GRPC_TLS_ENABLED: 'false'
+      IDENTITY_JWKS_URL: 'http://identity:4001/.well-known/jwks.json'
+      IDENTITY_GRPC_ADDR: 'identity:5001'
+      GROUP_GRPC_ADDR: 'group:5003'
+      LIVEKIT_URL: 'http://livekit:7880'
+      LIVEKIT_PUBLIC_URL: '${LIVEKIT_PUBLIC_URL:-ws://127.0.0.1:7880}'
+      LIVEKIT_API_KEY: '${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY}'
+      LIVEKIT_API_SECRET: '${LIVEKIT_API_SECRET:?Set LIVEKIT_API_SECRET}'
+    depends_on:
+      seed:
+        condition: 'service_completed_successfully'
+      postgres:
+        condition: 'service_healthy'
+      valkey:
+        condition: 'service_healthy'
+      floci:
+        condition: 'service_healthy'
+      livekit:
+        condition: 'service_healthy'
+      identity:
+        condition: 'service_healthy'
+      group:
+        condition: 'service_healthy'
+    healthcheck:
+      test:
+        - 'CMD'
+        - 'node'
+        - '-e'
+        - "fetch('http://127.0.0.1:4006/ready',{signal:AbortSignal.timeout(2000)}).then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+      interval: '5s'
+      timeout: '4s'
+      start_period: '10s'
+      retries: 30
+    restart: 'no'
+  gateway:
+    extends:
+      file: 'gateway/compose.yml'
+      service: 'gateway'
+    environment:
+      GATEWAY_IDENTITY_ADDR: 'identity:4001'
+      GATEWAY_LOCATION_ADDR: 'location:4002'
+      GATEWAY_GROUP_ADDR: 'group:4003'
+      GATEWAY_EVENT_ADDR: 'event:4004'
+      GATEWAY_EXPENSE_ADDR: 'expense:4005'
+      GATEWAY_CALL_ADDR: 'call:4006'
+    depends_on:
+      identity:
+        condition: 'service_healthy'
+      location:
+        condition: 'service_healthy'
+      group:
+        condition: 'service_healthy'
+      event:
+        condition: 'service_healthy'
+      expense:
+        condition: 'service_healthy'
+      call:
+        condition: 'service_healthy'
+    restart: 'no'
+volumes:
+  identity_keys: {}
+  expense_private: {}
+  expense_public: {}

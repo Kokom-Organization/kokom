@@ -7,3 +7,6 @@
 **/*.pem
 **/coverage
 **/dist
+
+# Local stack credentials
+.local/

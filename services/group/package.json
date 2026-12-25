@@ -50,6 +50,7 @@
     "prisma": "6.19.0",
     "supertest": "^7.0.0",
     "tsx": "^4.19.2",
-    "typescript": "5.6.3"
+    "typescript": "5.6.3",
+    "@kokom/testing": "workspace:*"
   }
 }

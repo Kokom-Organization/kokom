@@ -8,7 +8,17 @@
     "test:gateway": "pnpm --filter @kokom/gateway test",
     "smoke:gateway": "pnpm --filter @kokom/gateway smoke",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "fakes": "pnpm --filter @kokom/testing fakes",
+    "token": "pnpm --filter @kokom/testing token",
+    "fixtures": "pnpm --filter @kokom/testing fixtures",
+    "test:shared": "pnpm --filter @kokom/common test && pnpm --filter @kokom/testing test",
+    "stack:up": "node scripts/stack.mjs up",
+    "stack:infra": "node scripts/stack.mjs infra",
+    "stack:down": "node scripts/stack.mjs down",
+    "stack:check": "node scripts/stack.mjs check",
+    "stack:logs": "node scripts/stack.mjs logs",
+    "proto:lint": "node scripts/proto-lint.mjs"
   },
   "devDependencies": {
     "prettier": "3.3.3",

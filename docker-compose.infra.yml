@@ -1,0 +1,113 @@
+# Local development/CI only. Floci and these credentials must never be deployed publicly.
+name: 'kokom-shared'
+services:
+  postgres:
+    image: 'postgis/postgis:17-3.5-alpine'
+    environment:
+      POSTGRES_USER: 'kokom'
+      POSTGRES_DB: 'kokom'
+      POSTGRES_PASSWORD: '${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}'
+    ports:
+      - '127.0.0.1:${POSTGRES_PORT:-5433}:5432'
+    volumes:
+      - 'shared_postgres:/var/lib/postgresql/data'
+    healthcheck:
+      test:
+        - 'CMD-SHELL'
+        - 'pg_isready -U kokom -d kokom'
+      interval: '5s'
+      timeout: '4s'
+      start_period: '10s'
+      retries: 30
+  valkey:
+    image: 'valkey/valkey:8-alpine'
+    command:
+      - 'valkey-server'
+      - '--appendonly'
+      - 'yes'
+    ports:
+      - '127.0.0.1:${VALKEY_PORT:-6379}:6379'
+    volumes:
+      - 'shared_valkey:/data'
+    healthcheck:
+      test:
+        - 'CMD'
+        - 'valkey-cli'
+        - 'ping'
+      interval: '5s'
+      timeout: '4s'
+      start_period: '10s'
+      retries: 30
+  floci:
+    image: '${FLOCI_IMAGE:-floci/floci:latest}'
+    environment:
+      FLOCI_STORAGE_PERSISTENT_PATH: '/app/data'
+      FLOCI_STORAGE_MODE: 'persistent'
+      FLOCI_HOSTNAME: 'floci'
+      FLOCI_SERVICES_S3_ENFORCE_AUTH: 'true'
+    ports:
+      - '${FLOCI_BIND_ADDR:-127.0.0.1}:4566:4566'
+    volumes:
+      - 'shared_floci:/app/data'
+    networks:
+      default:
+        aliases:
+          - 's3.localhost.floci.io'
+    healthcheck:
+      test:
+        - 'CMD'
+        - '/usr/local/bin/healthcheck.sh'
+      interval: '5s'
+      timeout: '4s'
+      start_period: '10s'
+      retries: 30
+  livekit:
+    image: 'livekit/livekit-server:v1.14.1'
+    environment:
+      LIVEKIT_CONFIG: "port: 7880\nrtc:\n  tcp_port: ${LIVEKIT_TCP_PORT:-7881}\n  port_range_start: ${LIVEKIT_UDP_START:-50000}\n  port_range_end: ${LIVEKIT_UDP_END:-50020}\n  use_external_ip: false\n  node_ip: ${LIVEKIT_NODE_IP:-127.0.0.1}\n  enable_loopback_candidate: true\nroom:\n  auto_create: false\nkeys:\n  ${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET:?Set LIVEKIT_API_SECRET}\nwebhook:\n  api_key: ${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY}\n  urls:\n    - http://call:4006/webhooks/livekit\n"
+    ports:
+      - '${LIVEKIT_BIND_ADDR:-127.0.0.1}:${LIVEKIT_HTTP_PORT:-7880}:7880'
+      - '${LIVEKIT_BIND_ADDR:-127.0.0.1}:${LIVEKIT_TCP_PORT:-7881}:${LIVEKIT_TCP_PORT:-7881}'
+      - '${LIVEKIT_BIND_ADDR:-127.0.0.1}:${LIVEKIT_UDP_START:-50000}-${LIVEKIT_UDP_END:-50020}:${LIVEKIT_UDP_START:-50000}-${LIVEKIT_UDP_END:-50020}/udp'
+    healthcheck:
+      test:
+        - 'CMD'
+        - 'wget'
+        - '-q'
+        - '-O'
+        - '/dev/null'
+        - 'http://127.0.0.1:7880/'
+      interval: '5s'
+      timeout: '4s'
+      start_period: '10s'
+      retries: 30
+  floci-init:
+    image: 'amazon/aws-cli:2.24.0'
+    entrypoint:
+      - '/bin/sh'
+      - '-ec'
+    command:
+      - "sed 's/\\r$//' /scripts/init-floci.sh | /bin/sh"
+    environment:
+      AWS_ACCESS_KEY_ID: 'test'
+      AWS_SECRET_ACCESS_KEY: 'test'
+      AWS_REGION: '${AWS_REGION:-us-east-1}'
+      AWS_ENDPOINT_URL: 'http://floci:4566'
+      S3_BUCKET: '${S3_BUCKET:-kokom-photos}'
+      S3_CORS_ORIGINS: '${GATEWAY_CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}'
+    volumes:
+      - './scripts/init-floci.sh:/scripts/init-floci.sh:ro'
+    depends_on:
+      postgres:
+        condition: 'service_healthy'
+      valkey:
+        condition: 'service_healthy'
+      floci:
+        condition: 'service_healthy'
+      livekit:
+        condition: 'service_healthy'
+    restart: 'no'
+volumes:
+  shared_postgres: {}
+  shared_valkey: {}
+  shared_floci: {}
