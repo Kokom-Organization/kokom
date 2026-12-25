@@ -34,26 +34,37 @@ export class AppError extends Error {
   }
 }
 export function createLogger(service: string, level = 'info', destination?: DestinationStream) {
-  return pino({
-    level,
-    base: { service },
-    redact: {
-      paths: [
-        'authorization',
-        'token',
-        'password',
-        'secret',
-        '*.authorization',
-        '*.token',
-        '*.password',
-        '*.secret',
-        'accessToken', 'refreshToken', 'privateKey', 'apiSecret',
-        '*.accessToken', '*.refreshToken', '*.privateKey', '*.apiSecret',
-        'req.headers.authorization', 'req.headers.cookie', 'req.body.password',
-      ],
-      remove: true,
+  return pino(
+    {
+      level,
+      base: { service },
+      redact: {
+        paths: [
+          'authorization',
+          'token',
+          'password',
+          'secret',
+          '*.authorization',
+          '*.token',
+          '*.password',
+          '*.secret',
+          'accessToken',
+          'refreshToken',
+          'privateKey',
+          'apiSecret',
+          '*.accessToken',
+          '*.refreshToken',
+          '*.privateKey',
+          '*.apiSecret',
+          'req.headers.authorization',
+          'req.headers.cookie',
+          'req.body.password',
+        ],
+        remove: true,
+      },
     },
-  }, destination);
+    destination,
+  );
 }
 export function identifyRequest(logger: ReturnType<typeof createLogger>): RequestHandler {
   return (request, response, next) => {
@@ -123,15 +134,18 @@ export function errorHandler(logger: ReturnType<typeof createLogger>): ErrorRequ
 export type Pagination = { limit: number; cursor?: string };
 export type PaginationInput = Pagination;
 export function parsePagination(query: Record<string, unknown>): Pagination {
-  if (query.limit !== undefined && typeof query.limit !== 'string' && typeof query.limit !== 'number')
+  if (
+    query.limit !== undefined &&
+    typeof query.limit !== 'string' &&
+    typeof query.limit !== 'number'
+  )
     throw new AppError('VALIDATION_FAILED', 'limit must be a single integer');
   const limit = query.limit === undefined ? 20 : Number(query.limit);
   if (!Number.isInteger(limit) || limit < 1 || limit > 100)
     throw new AppError('VALIDATION_FAILED', 'limit must be 1 to 100');
   if (
     query.cursor !== undefined &&
-    (typeof query.cursor !== 'string' ||
-      !UUID_PATTERN.test(query.cursor))
+    (typeof query.cursor !== 'string' || !UUID_PATTERN.test(query.cursor))
   )
     throw new AppError('VALIDATION_FAILED', 'Invalid cursor');
   return { limit, ...(query.cursor ? { cursor: String(query.cursor) } : {}) };
@@ -147,10 +161,16 @@ export function healthRouter(service: string) {
 }
 
 /** Report field names only: environment values can contain credentials. */
-export function loadEnv<T extends ZodTypeAny>(schema: T, env: NodeJS.ProcessEnv = process.env, service = 'service'): Infer<T> {
+export function loadEnv<T extends ZodTypeAny>(
+  schema: T,
+  env: NodeJS.ProcessEnv = process.env,
+  service = 'service',
+): Infer<T> {
   const result = schema.safeParse(env);
   if (!result.success) {
-    const fields = [...new Set(result.error.issues.map((issue) => issue.path.join('.') || 'environment'))];
+    const fields = [
+      ...new Set(result.error.issues.map((issue) => issue.path.join('.') || 'environment')),
+    ];
     throw new Error(`Invalid ${service} configuration: ${fields.join(', ')}`);
   }
   return result.data;
