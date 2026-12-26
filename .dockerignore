@@ -10,3 +10,5 @@
 
 # Local stack credentials
 .local/
+**/test-results
+**/playwright-report

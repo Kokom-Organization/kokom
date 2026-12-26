@@ -10,19 +10,22 @@
     "dev": "vite --port 5173",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "lint": "prettier --check src test",
+    "lint": "prettier --check src test e2e playwright.config.mjs vite.config.ts",
     "test": "node --import tsx --test test/*.test.mjs",
+    "test:e2e": "playwright test",
     "preview": "vite preview --port 5173"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.66.0",
     "leaflet": "^1.9.4",
+    "livekit-client": "2.26.3",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-leaflet": "^5.0.0",
     "react-router-dom": "^7.2.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/leaflet": "^1.9.23",
     "@types/node": "22",
     "@types/react": "^19.0.10",

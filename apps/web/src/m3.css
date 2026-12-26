@@ -1,0 +1,117 @@
+.km-page {
+  max-width: 1160px;
+  margin-inline: auto;
+  width: 100%;
+}
+.km-eyebrow {
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  color: #0e7490;
+  font-size: 0.75rem;
+  font-weight: 700;
+  margin-bottom: 0.25rem;
+}
+.km-page h1 {
+  letter-spacing: -0.035em;
+  font-size: clamp(1.8rem, 4vw, 2.7rem);
+  margin-block: 0.4rem;
+}
+.km-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 1rem;
+}
+.km-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-block: 0.6rem;
+  font-weight: 500;
+}
+.km-form fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.km-form input,
+.km-form select {
+  padding: 0.7rem;
+  border-radius: 0.5rem;
+  border: 1px solid #cbd5e1;
+  font: inherit;
+  width: 100%;
+}
+.km-check {
+  display: flex !important;
+  align-items: center;
+  flex-direction: row !important;
+  gap: 0.6rem;
+}
+.km-check input {
+  width: auto;
+}
+.km-ledger-row {
+  padding-block: 1rem;
+  border-bottom: 1px solid #e2e8f0;
+  overflow-wrap: anywhere;
+}
+.km-ledger-row:last-child {
+  border-bottom: 0;
+}
+.km-ledger-row h3 {
+  margin: 0;
+}
+.km-participants {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 1rem;
+}
+.km-participant {
+  background: #0f172a;
+  color: #f8fafc;
+  border-radius: 1rem;
+  padding: 1rem;
+  overflow: hidden;
+}
+.km-media video {
+  display: block;
+  width: 100%;
+  max-height: 360px;
+  border-radius: 0.6rem;
+}
+.km-media:empty {
+  min-height: 130px;
+  background: #1e293b;
+  border-radius: 0.6rem;
+  margin-bottom: 0.8rem;
+}
+.km-shell-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.km-session {
+  color: #cbd5e1;
+  font-size: 0.85rem;
+}
+.km-page button:focus-visible,
+.km-page a:focus-visible,
+.km-page input:focus-visible,
+.km-page select:focus-visible {
+  outline: 3px solid #0891b2;
+  outline-offset: 3px;
+}
+@media (max-width: 600px) {
+  .km-page .kg-row-between {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+  .km-page .kg-row {
+    flex-wrap: wrap;
+  }
+  .km-page .kg-card {
+    padding: 1rem;
+  }
+}

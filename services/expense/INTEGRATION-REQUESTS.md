@@ -1,16 +1,20 @@
-# Contracts needed from the team
+# Expense integration status
 
-These requests describe remaining gaps. They do not change another member's service or the shared proto contracts.
+The original requests in this document have been implemented. This replaces the
+earlier proposal that described current-member-only access and session-bound retries.
 
-| Owner     | Needed decision or data                                                       | Why Expense needs it                                                                        |
-| --------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| M2        | Group state, including disbanded_at, through an agreed Group RPC              | Block new expense writes in disbanded groups while allowing remaining settlements           |
-| M2        | Historical membership or an agreed authorization response for a former member | Permit restricted financial history without granting current group access                   |
-| M1 and M2 | A service-authentication mechanism for background Group RPCs                  | Deliver pending notifications after Expense restarts without retaining users' bearer tokens |
-| M2        | An optional notification deduplication identifier                             | Prevent repeated notifications after a crash between RPC delivery and the local sent marker |
-| M1        | Final Identity proto and auth/rules package interfaces                        | Replace the consumer snapshots and local adapters without changing semantics                |
-| M2        | Final Group proto and shared RPC error mapping package                        | Verify wire compatibility and share error conventions                                       |
+| Original dependency                            | Current implementation                                                                                   |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Disbanded group state and former-member access | Shared Group `GetFinancialAccess` RPC, primary-database checks and retained financial membership history |
+| Background service authentication              | Separate Expense service signing key and narrowly scoped Group `NotifyExpense` authorization             |
+| Notification deduplication                     | Stable outbox event IDs and atomic Group notification receipts                                           |
+| Identity and Group contract snapshots          | Shared contracts in `proto/`, verified with real services                                                |
+| Rules and authentication interfaces            | Shared auth verification and real Identity effective rules                                               |
 
-Expense already supports JWT verification against Identity JWKS, forwards bearer tokens in gRPC metadata, and uses IsMember, ListMembers, NotifyMembers and GetEffectiveRules from the PDF. Integration can begin with those methods.
+Current members of active groups can write when expenses are enabled. Recorded
+former members can read financial history but cannot add expenses or repayments.
+Background notification delivery survives logout, token expiry and worker restart.
 
-Current-member access remains enforced until historical/group-state contracts are agreed. Public-key cache warming and persistence, settlement calculations and in-process retry scheduling do not require new methods.
+See [PRODUCTION.md](PRODUCTION.md) for migration order, credentials and the
+remaining deployment inputs, [RELEASE-STATUS.md](RELEASE-STATUS.md) for backend
+acceptance, and [M3 status](../../docs/M3-STATUS.md) for the frontend and demo.

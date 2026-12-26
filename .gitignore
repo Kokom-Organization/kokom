@@ -168,3 +168,5 @@ keys/
 agent.md
 # Local stack credentials
 .local/
+playwright-report/
+test-results/

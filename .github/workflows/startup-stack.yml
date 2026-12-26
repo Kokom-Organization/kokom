@@ -39,6 +39,14 @@ jobs:
         run: |
           docker compose --env-file .local/stack.env -p "$STACK_PROJECT" up -d --no-deps --force-recreate --wait --wait-timeout 120 identity
           node scripts/stack.mjs check
+      - name: Full demo across all six APIs
+        run: node scripts/smoke.mjs
+      - name: Install browser test dependencies
+        run: |
+          npx --yes pnpm@9.15.0 install --frozen-lockfile
+          npx --yes pnpm@9.15.0 --filter @kokom/web exec playwright install --with-deps chromium
+      - name: Expense and two-browser audio/video acceptance
+        run: npx --yes pnpm@9.15.0 --filter @kokom/web test:e2e
       - name: Diagnostic state and logs
         if: failure()
         run: |
