@@ -65,6 +65,7 @@ test('createHttpGroupApi sends Bearer token, calls exact contract routes, and pa
             id: 'm-1',
             groupId: 'g-1',
             userId: 'u-1',
+            name: 'Sindhuja Sankaramoorthy',
             role: 'OWNER',
             joinedAt: '2026-12-23T00:00:00.000Z',
           },
@@ -93,6 +94,8 @@ test('createHttpGroupApi sends Bearer token, calls exact contract routes, and pa
 
   const members = await api.listMembers('g-1');
   assert.equal(members.items.length, 1);
+  assert.equal(api.getUserName('u-1'), 'Sindhuja Sankaramoorthy');
+  assert.equal(api.getUserName('unknown-user'), 'Group member');
   assert.equal(api.getGroupMemberCount('g-1'), 1);
 
   await api.leaveGroup('g-1');

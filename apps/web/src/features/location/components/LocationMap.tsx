@@ -62,7 +62,7 @@ export function LocationMap({
 
         {positions.map((pos) => {
           const isMe = pos.userId === currentUserId;
-          const label = isMe ? 'You' : (userNames[pos.userId] ?? pos.userId);
+          const label = isMe ? 'You' : (userNames[pos.userId] ?? 'Group member');
           return (
             <CircleMarker
               key={pos.userId}
@@ -93,7 +93,7 @@ export function LocationMap({
             pathOptions={{ color: '#b91c1c', fillColor: '#ef4444', fillOpacity: 0.85 }}
           >
             <Popup>
-              <strong>Pin</strong> ({userNames[pin.createdBy] ?? pin.createdBy})
+              <strong>Pin</strong> ({userNames[pin.createdBy] ?? 'Group member'})
               <br />
               {pin.note ?? 'No note'}
               <br />

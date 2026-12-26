@@ -106,7 +106,7 @@ async function bootstrap() {
         async close() {},
       };
 
-  const groupService = createGroupService({ groupRepo, cache: valkey, rules });
+  const groupService = createGroupService({ groupRepo, cache: valkey, rules, identityClient });
   const notificationService = createNotificationService({
     notificationRepo,
     groupRepo,

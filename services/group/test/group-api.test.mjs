@@ -139,7 +139,12 @@ function buildHarness(ruleOverrides = {}) {
       return ids.map((id) => profiles[id]).filter(Boolean);
     },
   };
-  const groupService = createGroupService({ groupRepo: stores.groupRepo, cache, rules });
+  const groupService = createGroupService({
+    groupRepo: stores.groupRepo,
+    cache,
+    rules,
+    identityClient,
+  });
   const notificationService = createNotificationService({
     notificationRepo: stores.notificationRepo,
     groupRepo: stores.groupRepo,
@@ -191,6 +196,12 @@ test('full group lifecycle: create, auth guards, invite, email, notifications, l
   assert.equal(created.status, 201);
   const groupId = created.body.id;
   assert.equal(created.body.ownerId, ALICE);
+  const memberNames = await app
+    .get(`/api/groups/${groupId}/members`)
+    .set('Authorization', 'Bearer alice');
+  assert.equal(memberNames.status, 200);
+  assert.equal(memberNames.body.items[0].name, 'Alice');
+  assert.equal(memberNames.body.items[0].email, undefined);
 
   // Validation error on empty name.
   const badName = await app

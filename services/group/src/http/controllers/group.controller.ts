@@ -67,7 +67,12 @@ export function createGroupController(groupService: GroupService) {
       try {
         const { id } = idParamSchema.parse(request.params);
         const page = parsePagination(request.query as Record<string, unknown>);
-        const result = await groupService.listMembers(request.user!, id, page);
+        const result = await groupService.listMembers(
+          request.user!,
+          id,
+          page,
+          request.get('authorization'),
+        );
         response.json(result);
       } catch (error) {
         next(error);

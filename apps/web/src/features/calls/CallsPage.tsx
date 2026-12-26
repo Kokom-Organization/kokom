@@ -16,6 +16,11 @@ export function CallsPage() {
     client = useQueryClient();
   const [video, setVideo] = useState(true);
   const userId = groups.getCurrentUser().id;
+  const members = useQuery({
+    queryKey: ['members', id, userId],
+    queryFn: () => groups.listMembers(id, undefined, 100),
+    enabled: Boolean(id),
+  });
   const key = ['calls', id, userId];
   const history = useInfiniteQuery({
     queryKey: key,
@@ -46,7 +51,7 @@ export function CallsPage() {
         Start a conversation or answer your group. Your microphone turns on when you start or
         answer; your camera stays off until you enable it.
       </p>
-      <ErrorBanner error={history.error ?? start.error ?? rules.error} />
+      <ErrorBanner error={history.error ?? start.error ?? rules.error ?? members.error} />
       <div className="kg-card cr-start-card">
         <div className="cr-start-icon">
           <Icon name={video ? 'video' : 'call'} size={32} />

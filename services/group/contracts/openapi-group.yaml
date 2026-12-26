@@ -60,6 +60,12 @@ components:
         id: { type: string, format: uuid }
         groupId: { type: string, format: uuid }
         userId: { type: string, format: uuid }
+        name:
+          {
+            type: string,
+            nullable: true,
+            description: Display name resolved from Identity for authorized group members.,
+          }
         role: { type: string, enum: [MEMBER, OWNER] }
         joinedAt: { type: string, format: date-time }
     Invite:

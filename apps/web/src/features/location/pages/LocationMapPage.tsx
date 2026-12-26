@@ -1,15 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { DUMMY_GROUP_IDS, DUMMY_USERS } from '../../groups/dummy-data.ts';
+import { DUMMY_GROUP_IDS } from '../../groups/dummy-data.ts';
+import { useGroupApi } from '../../groups/context.tsx';
 import { LocationErrorBanner } from '../components/LocationErrorBanner.tsx';
 import { LocationMap } from '../components/LocationMap.tsx';
 import { useLocationApi } from '../context.tsx';
 import { DEFAULT_MAP_CENTER } from '../dummy-data.ts';
-
-const USER_NAMES: Record<string, string> = Object.fromEntries(
-  DUMMY_USERS.map((user) => [user.id, user.name]),
-);
 
 export function LocationMapPage({ currentUserId }: { currentUserId: string }) {
   const { id } = useParams();
@@ -17,6 +14,14 @@ export function LocationMapPage({ currentUserId }: { currentUserId: string }) {
   const center = DEFAULT_MAP_CENTER[groupId] ?? [15.5494, 73.7535];
 
   const api = useLocationApi();
+  const groups = useGroupApi();
+  const members = useQuery({
+    queryKey: ['members', groupId, currentUserId],
+    queryFn: () => groups.listMembers(groupId, undefined, 100),
+  });
+  const userNames: Record<string, string> = Object.fromEntries(
+    (members.data?.items ?? []).map((member) => [member.userId, groups.getUserName(member.userId)]),
+  );
   const queryClient = useQueryClient();
 
   const [durationMinutes, setDurationMinutes] = useState('30');
@@ -163,7 +168,7 @@ export function LocationMapPage({ currentUserId }: { currentUserId: string }) {
       <LocationMap
         center={center}
         currentUserId={currentUserId}
-        userNames={USER_NAMES}
+        userNames={userNames}
         positions={positionsQuery.data?.items ?? []}
         pins={pinsQuery.data?.items ?? []}
         pinDropMode={pinDropMode}
@@ -318,7 +323,7 @@ export function LocationMapPage({ currentUserId }: { currentUserId: string }) {
             {(positionsQuery.data?.items ?? []).map((pos) => (
               <li key={pos.userId} className="kl-list-item">
                 <div>
-                  <strong>{USER_NAMES[pos.userId] ?? pos.userId}</strong>
+                  <strong>{userNames[pos.userId] ?? groups.getUserName(pos.userId)}</strong>
                   <div className="kl-muted">
                     {pos.lat.toFixed(5)}, {pos.lng.toFixed(5)} · updated{' '}
                     {new Date(pos.lastUpdated).toLocaleTimeString()}
@@ -337,8 +342,9 @@ export function LocationMapPage({ currentUserId }: { currentUserId: string }) {
                 <div>
                   <strong>{pin.note ?? 'Pinned spot'}</strong>
                   <div className="kl-muted">
-                    by {USER_NAMES[pin.createdBy] ?? pin.createdBy} · {pin.lat.toFixed(5)},{' '}
-                    {pin.lng.toFixed(5)} · expires {new Date(pin.expiresAt).toLocaleTimeString()}
+                    by {userNames[pin.createdBy] ?? groups.getUserName(pin.createdBy)} ·{' '}
+                    {pin.lat.toFixed(5)}, {pin.lng.toFixed(5)} · expires{' '}
+                    {new Date(pin.expiresAt).toLocaleTimeString()}
                   </div>
                 </div>
                 <button

@@ -69,6 +69,11 @@ export function CallRoomPage() {
     queryKey: ['group', groupId, groups.getCurrentUser().id],
     queryFn: () => groups.getGroup(groupId),
   });
+  useQuery({
+    queryKey: ['members', groupId, groups.getCurrentUser().id],
+    queryFn: () => groups.listMembers(groupId, undefined, 100),
+    enabled: Boolean(groupId),
+  });
   const roomRef = useRef<Room | null>(null),
     mounted = useRef(true),
     operation = useRef(false);

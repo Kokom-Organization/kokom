@@ -3,11 +3,13 @@ import type { RulesClient } from '@kokom/rules';
 import { AppError, buildPage, type PaginationInput } from '../adapters/common.ts';
 import type { CachedMember, ValkeyStore } from '../cache/valkey.ts';
 import type { GroupRepository } from '../repositories/group.repo.ts';
+import type { IdentityClient } from '../clients/identity.client.ts';
 
 export type GroupServiceDependencies = {
   groupRepo: GroupRepository;
   cache?: Pick<ValkeyStore, 'getGroupMembers' | 'setGroupMembers' | 'invalidateGroupMembers'>;
   rules: Pick<RulesClient, 'get'>;
+  identityClient?: Pick<IdentityClient, 'getUsers'>;
   now?: () => Date;
 };
 
@@ -89,11 +91,29 @@ export function createGroupService(deps: GroupServiceDependencies) {
       return deps.groupRepo.renameGroup(groupId, trimmed);
     },
 
-    async listMembers(user: AuthenticatedUser, groupId: string, page: PaginationInput) {
+    async listMembers(
+      user: AuthenticatedUser,
+      groupId: string,
+      page: PaginationInput,
+      authorization?: string,
+    ) {
       await requireGroup(groupId);
       await requireMember(groupId, user.id);
       const rows = await deps.groupRepo.listMembers(groupId, page);
-      return buildPage(rows, page.limit);
+      const result = buildPage(rows, page.limit);
+      if (!deps.identityClient || !authorization || !result.items.length) return result;
+      const profiles = await deps.identityClient.getUsers(
+        result.items.map((member) => member.userId),
+        { authorization },
+      );
+      const names = new Map(profiles.map((profile) => [profile.id, profile.name]));
+      return {
+        ...result,
+        items: result.items.map((member) => ({
+          ...member,
+          name: names.get(member.userId) ?? null,
+        })),
+      };
     },
 
     async removeMember(user: AuthenticatedUser, groupId: string, targetUserId: string) {

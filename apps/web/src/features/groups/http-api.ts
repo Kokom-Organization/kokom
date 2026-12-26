@@ -23,6 +23,7 @@ import type {
 
 export type HttpGroupApiOptions = HttpClientOptions & {
   getCurrentUserOverride?: () => DummyUser;
+  getCurrentUserName?: () => string | null;
 };
 
 /**
@@ -44,7 +45,7 @@ export function createHttpGroupApi(options: HttpGroupApiOptions): GroupApi {
     if (decoded) {
       return {
         id: decoded.id,
-        name: `User ${decoded.id.slice(0, 6)}`,
+        name: options.getCurrentUserName?.() || knownUsers.get(decoded.id) || 'Your profile',
         email: '',
         dateOfBirth: '',
         role: decoded.role,
@@ -69,7 +70,15 @@ export function createHttpGroupApi(options: HttpGroupApiOptions): GroupApi {
       return [currentUser()];
     },
     getUserName(userId: string) {
-      return knownUsers.get(userId) ?? `User ${userId.slice(0, 8)}`;
+      const self = currentUser();
+      if (userId === self.id) {
+        const name = options.getCurrentUserName?.();
+        if (name) return name;
+      }
+      return (
+        knownUsers.get(userId) ??
+        (userId === self.id && options.getCurrentUserOverride ? self.name : 'Group member')
+      );
     },
     getRules() {
       return { ...cachedRules };
@@ -118,6 +127,8 @@ export function createHttpGroupApi(options: HttpGroupApiOptions): GroupApi {
       if (!cursor) {
         memberCounts.set(groupId, page.items.length);
       }
+      for (const member of page.items)
+        if (member.name?.trim()) knownUsers.set(member.userId, member.name.trim());
       return page;
     },
 

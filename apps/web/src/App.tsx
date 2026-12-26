@@ -162,8 +162,17 @@ function Shell() {
     [fakeIdentity, fakeGroups, options],
   );
   const groups = useMemo(
-    () => (REAL ? createHttpGroupApi(options) : fakeGroups),
-    [options, fakeGroups],
+    () =>
+      REAL
+        ? createHttpGroupApi({
+            ...options,
+            getCurrentUserName: () => {
+              const profile = identity.getCurrentUser();
+              return profile?.name && profile.name !== profile.id ? profile.name : null;
+            },
+          })
+        : fakeGroups,
+    [options, fakeGroups, identity],
   );
   const events = useMemo(
     () =>

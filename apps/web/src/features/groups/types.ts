@@ -62,6 +62,7 @@ export interface Group {
 }
 
 export interface Membership {
+  name?: string | null;
   id: string;
   groupId: string;
   userId: string;
