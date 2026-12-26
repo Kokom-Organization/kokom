@@ -4,8 +4,15 @@ import { createClient } from 'redis';
 
 export const locationChannel = (groupId: string) => `location:${groupId}`;
 export const LOCATION_CHANNEL_PATTERN = 'location:*';
+export const locationThrottleKey = (groupId: string, userId: string) =>
+  `location:throttle:${groupId}:${userId}`;
 
 export interface LocationCache extends PublicKeyStore, RulesCacheStore {
+  /**
+   * Atomically acquires a throttle slot via Valkey `SET key 1 PX ttlMs NX`.
+   * Returns `true` if acquired, `false` if already throttled, or `null` if Valkey is unavailable.
+   */
+  acquireThrottle(key: string, ttlMs: number): Promise<boolean | null>;
   publish(channel: string, message: string): Promise<void>;
   ping(): Promise<boolean>;
   close(): Promise<void>;
@@ -28,6 +35,12 @@ export function createValkeyCache(url: string): LocationCache {
     async del(key) {
       await ready;
       if (client.isReady) await client.del(key);
+    },
+    async acquireThrottle(key, ttlMs) {
+      await ready;
+      if (!client.isReady) return null;
+      const result = await client.set(key, '1', { PX: ttlMs, NX: true });
+      return result === 'OK';
     },
     async delByPrefix(prefix) {
       await ready;
@@ -63,6 +76,9 @@ export function createNoopCache(): LocationCache {
     },
     async set() {},
     async del() {},
+    async acquireThrottle() {
+      return null;
+    },
     async delByPrefix() {},
     async publish() {},
     async ping() {
