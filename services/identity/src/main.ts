@@ -6,8 +6,6 @@ import { createValkeyCache } from './cache/valkey.ts';
 import { loadConfig } from './config.ts';
 import { startGrpcServer } from './grpc/server.ts';
 import { createPrismaIdentityRepository } from './repositories/identity.repo.ts';
-import { createInMemoryIdentityRepository } from './repositories/in-memory.repo.ts';
-import type { IdentityRepository } from './repositories/identity.repo.ts';
 import { createAdminService } from './services/admin.service.ts';
 import { createAuthService } from './services/auth.service.ts';
 import { createRulesService } from './services/rules.service.ts';
@@ -18,20 +16,13 @@ async function main() {
   const config = loadConfig(process.env);
   const logger = pino({ name: config.SERVICE_NAME, level: config.LOG_LEVEL });
 
-  let db: PrismaClient | undefined;
-  let repo: IdentityRepository;
-  if (config.DATABASE_URL) {
-    db = new PrismaClient();
-    await db.$connect();
-    repo = createPrismaIdentityRepository(db);
-    logger.info('Connected to PostgreSQL');
-  } else {
-    repo = createInMemoryIdentityRepository(true);
-    logger.warn('DATABASE_URL not set; running with development in-memory repository');
-  }
+  const db = new PrismaClient();
+  await db.$connect();
+  const repo = createPrismaIdentityRepository(db);
+  logger.info('Connected to PostgreSQL');
 
   const cache = createValkeyCache(config.VALKEY_URL);
-  const activeDbKeys = db ? await repo.listActiveSigningKeys() : [];
+  const activeDbKeys = await repo.listActiveSigningKeys();
   const keyManager = await createSigningKeyManager(config.KEY_DIR, {
     extraPublicKeys: activeDbKeys.map((row) => ({
       kid: row.kid,
@@ -41,9 +32,7 @@ async function main() {
     accessTokenTtl: config.ACCESS_TOKEN_TTL,
   });
 
-  if (db) {
-    await repo.upsertSigningKey(keyManager.kid, keyManager.publicPem);
-  }
+  await repo.upsertSigningKey(keyManager.kid, keyManager.publicPem);
 
   const rules = createRulesService(repo, cache);
   const auth = createAuthService(repo, cache, keyManager, rules, {

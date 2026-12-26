@@ -21,7 +21,7 @@ const envSchema = z.object({
   GRPC_KEY_FILE: optionalNonEmptyString,
   GRPC_CERT_FILE: optionalNonEmptyString,
   KEY_DIR: z.string().trim().min(1).default('./keys'),
-  DATABASE_URL: optionalNonEmptyString,
+  DATABASE_URL: z.string().trim().min(1),
   VALKEY_URL: z.string().trim().min(1).default('redis://127.0.0.1:6379'),
   AUTH_ALLOW_TEST_KEY: booleanString,
   ACCESS_TOKEN_TTL: z
@@ -50,11 +50,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     if (!config.GRPC_TLS_ENABLED || config.AUTH_ALLOW_TEST_KEY) {
       throw new Error(
         'Invalid or unsupported Identity configuration: production requires GRPC_TLS_ENABLED=true and AUTH_ALLOW_TEST_KEY=false',
-      );
-    }
-    if (!config.DATABASE_URL) {
-      throw new Error(
-        'Invalid or unsupported Identity configuration: production requires DATABASE_URL',
       );
     }
   }

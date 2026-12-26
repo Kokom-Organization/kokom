@@ -2,6 +2,29 @@ export type Tokens = { accessToken: string | null; refreshToken: string | null }
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>;
 const KEY = 'kokom.session';
 
+/** Keep login across browser restarts; migrate the previous tab-only session once. */
+export function createBrowserSession(
+  baseUrl: string,
+  browser: Pick<Window, 'localStorage' | 'sessionStorage'>,
+  fetchImpl: typeof fetch = fetch,
+) {
+  let storage: Storage;
+  try {
+    storage = browser.localStorage;
+    const previous = browser.sessionStorage.getItem(KEY);
+    if (!storage.getItem(KEY) && previous) storage.setItem(KEY, previous);
+    // Never restore an old tab token after an explicit logout.
+    browser.sessionStorage.removeItem(KEY);
+  } catch {
+    try {
+      storage = browser.sessionStorage;
+    } catch {
+      storage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+    }
+  }
+  return createSession(baseUrl, storage, fetchImpl);
+}
+
 /** One refresh at a time; account changes invalidate in-flight refreshes. */
 export function createSession(baseUrl: string, storage: Storage, fetchImpl: typeof fetch = fetch) {
   let tokens: Tokens = { accessToken: null, refreshToken: null };

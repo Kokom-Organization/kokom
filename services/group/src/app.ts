@@ -19,6 +19,8 @@ import { createGroupRoutes } from './http/routes/group.routes.ts';
 import { createInviteRoutes } from './http/routes/invite.routes.ts';
 import { createNotificationRoutes } from './http/routes/notification.routes.ts';
 import { createPhotoRoutes } from './http/routes/photo.routes.ts';
+import { createChatRoutes } from './http/routes/chat.routes.ts';
+import type { ChatService } from './services/chat.service.ts';
 
 export type AppDependencies = {
   serviceName: string;
@@ -28,6 +30,7 @@ export type AppDependencies = {
   inviteService: InviteService;
   notificationService: NotificationService;
   photoService?: PhotoService;
+  chatService?: ChatService;
   disableRateLimit?: boolean;
 };
 
@@ -58,6 +61,7 @@ export function createApp(deps: AppDependencies) {
   app.use(createGroupRoutes(deps.groupService, deps.auth));
   app.use(createInviteRoutes(deps.inviteService, deps.auth));
   app.use(createNotificationRoutes(deps.notificationService, deps.auth));
+  if (deps.chatService) app.use(createChatRoutes(deps.chatService, deps.auth));
   if (deps.photoService) {
     app.use(createPhotoRoutes(deps.photoService, deps.auth));
   }

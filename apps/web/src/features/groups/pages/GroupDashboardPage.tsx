@@ -118,6 +118,13 @@ export function GroupDashboardPage() {
 
       <div className="kg-card-grid">
         <div className="kg-card">
+          <h3>Group chat</h3>
+          <p className="kg-muted">Text messages and voice notes, together in one place.</p>
+          <Link to={`/groups/${group.id}`} className="kg-btn kg-btn-primary">
+            Open Chat
+          </Link>
+        </div>
+        <div className="kg-card">
           <h3>Expenses</h3>
           <p className="kg-muted">Shared purchases, balances and repayments.</p>
           <Link to={`/groups/${group.id}/expenses`} className="kg-btn kg-btn-secondary">

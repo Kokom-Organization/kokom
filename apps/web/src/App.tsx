@@ -43,7 +43,8 @@ import { createFakeCallApi } from './features/calls/fake-api.ts';
 import { CallsPage } from './features/calls/CallsPage.tsx';
 import { IncomingCallBanner } from './features/calls/IncomingCallBanner.tsx';
 import { AppHeader, MobileDock } from './ui/Navigation.tsx';
-import { createSession } from './session.ts';
+import { createBrowserSession } from './session.ts';
+import { ChatContext, createFakeChatApi, createHttpChatApi } from './features/chat/api.tsx';
 import type { IdentityApi } from './features/identity/types.ts';
 import 'leaflet/dist/leaflet.css';
 import './features/groups/groups.css';
@@ -52,6 +53,7 @@ import './features/identity/identity.css';
 import './features/location/location.css';
 import './m3.css';
 import './theme.css';
+import './features/chat/chat.css';
 
 const REAL = import.meta.env.VITE_API_MODE !== 'fake';
 const GATEWAY =
@@ -59,7 +61,7 @@ const GATEWAY =
   (import.meta.env.PROD ? window.location.origin : 'http://localhost:8080');
 const IDENTITY = import.meta.env.VITE_IDENTITY_URL || GATEWAY;
 const LOCATION = import.meta.env.VITE_LOCATION_URL || GATEWAY;
-const session = createSession(IDENTITY, window.sessionStorage);
+const session = createBrowserSession(IDENTITY, window);
 const ExpensesPage = lazy(() =>
   import('./features/expenses/ExpensesPage.tsx').then((m) => ({ default: m.ExpensesPage })),
 );
@@ -181,6 +183,10 @@ function Shell() {
     () => (REAL ? createHttpCallApi(options) : createFakeCallApi(fakeGroups)),
     [options, fakeGroups],
   );
+  const chat = useMemo(
+    () => (REAL ? createHttpChatApi(options) : createFakeChatApi(fakeGroups)),
+    [options, fakeGroups],
+  );
   const userId = REAL ? (decodeJwtUser(tokens.accessToken)?.id ?? '') : (demoUser ?? '');
   const admin = REAL
     ? decodeJwtUser(tokens.accessToken)?.role === 'ADMIN'
@@ -203,39 +209,41 @@ function Shell() {
             <EventApiProvider api={events}>
               <ExpenseApiProvider value={expenses}>
                 <CallApiProvider value={calls}>
-                  <div className="kg-shell" key={userId || 'signed-out'}>
-                    <AppHeader signedIn={Boolean(userId)} admin={Boolean(admin)} />
-                    {!REAL && (
-                      <label className="kg-user-switch">
-                        Demo user
-                        <select
-                          value={demoUser ?? ''}
-                          onChange={(e) => {
-                            const id = e.target.value;
-                            fakeGroups.setCurrentUser(id);
-                            fakeIdentity.setCurrentUser(id);
-                            setDemoUser(id);
-                          }}
-                        >
-                          <option value="" disabled>
-                            Signed out
-                          </option>
-                          {DUMMY_USERS.map((u) => (
-                            <option value={u.id} key={u.id}>
-                              {u.name}
+                  <ChatContext.Provider value={chat}>
+                    <div className="kg-shell" key={userId || 'signed-out'}>
+                      <AppHeader signedIn={Boolean(userId)} admin={Boolean(admin)} />
+                      {!REAL && (
+                        <label className="kg-user-switch">
+                          Demo user
+                          <select
+                            value={demoUser ?? ''}
+                            onChange={(e) => {
+                              const id = e.target.value;
+                              fakeGroups.setCurrentUser(id);
+                              fakeIdentity.setCurrentUser(id);
+                              setDemoUser(id);
+                            }}
+                          >
+                            <option value="" disabled>
+                              Signed out
                             </option>
-                          ))}
-                        </select>
-                      </label>
-                    )}
-                    <main className="kg-main">
-                      {userId && <IncomingCallBanner />}
-                      <Suspense fallback={<p role="status">Loading page…</p>}>
-                        <AppRoutes userId={userId} admin={Boolean(admin)} />
-                      </Suspense>
-                    </main>
-                    {userId && <MobileDock />}
-                  </div>
+                            {DUMMY_USERS.map((u) => (
+                              <option value={u.id} key={u.id}>
+                                {u.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                      <main className="kg-main">
+                        {userId && <IncomingCallBanner />}
+                        <Suspense fallback={<p role="status">Loading page…</p>}>
+                          <AppRoutes userId={userId} admin={Boolean(admin)} />
+                        </Suspense>
+                      </main>
+                      {userId && <MobileDock />}
+                    </div>
+                  </ChatContext.Provider>
                 </CallApiProvider>
               </ExpenseApiProvider>
             </EventApiProvider>

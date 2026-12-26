@@ -18,6 +18,8 @@ import { createGroupService } from './services/group.service.ts';
 import { createInviteService } from './services/invite.service.ts';
 import { createNotificationService } from './services/notification.service.ts';
 import { createPhotoService } from './services/photo.service.ts';
+import { createChatRepository } from './repositories/chat.repo.ts';
+import { createChatService } from './services/chat.service.ts';
 import {
   createPhotoThumbnailSystem,
   type PhotoThumbnailDispatcher,
@@ -127,6 +129,11 @@ async function bootstrap() {
     thumbnails,
     rules,
   });
+  const chatService = createChatService({
+    repo: createChatRepository(prisma),
+    groups: groupRepo,
+    identity: identityClient,
+  });
 
   // 6. Start Express HTTP server (port 4003).
   const app = createApp({
@@ -137,6 +144,7 @@ async function bootstrap() {
     inviteService,
     notificationService,
     photoService,
+    chatService,
   });
 
   const httpServer = await new Promise<Server>((resolve, reject) => {
@@ -173,6 +181,7 @@ async function bootstrap() {
     stopping = true;
     const forceTimer = setTimeout(() => process.exit(1), 10_000).unref();
     unsubscribeRules();
+    chatService.close();
     await grpcServer.close();
     await new Promise<void>((resolve) => httpServer.close(() => resolve()));
     await thumbnails.close();

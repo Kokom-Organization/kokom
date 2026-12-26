@@ -19,6 +19,7 @@ model Group {
   notifications Notification[]
   photos        Photo[]
   financialMembers FinancialMember[]
+  chatMessages ChatMessage[]
 
   @@map("groups")
 }
@@ -103,4 +104,24 @@ model ExpenseNotificationReceipt {
   notified Int
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   @@map("expense_notification_receipts")
+}
+
+model ChatMessage {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  groupId String @map("group_id") @db.Uuid
+  senderId String @map("sender_id")
+  senderName String @map("sender_name")
+  clientMessageId String @map("client_message_id") @db.Uuid
+  kind String
+  text String?
+  voiceData Bytes? @map("voice_data")
+  voiceMimeType String? @map("voice_mime_type")
+  voiceDurationMs Int? @map("voice_duration_ms")
+  voiceSizeBytes Int? @map("voice_size_bytes")
+  fingerprint String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  group Group @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  @@unique([groupId, senderId, clientMessageId])
+  @@index([groupId, createdAt(sort: Desc), id(sort: Desc)])
+  @@map("chat_messages")
 }

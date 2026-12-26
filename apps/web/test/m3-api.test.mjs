@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createHttpExpenseApi } from '../src/features/expenses/http-api.ts';
 import { createHttpCallApi } from '../src/features/calls/http-api.ts';
 import { decimalUnits } from '../src/features/expenses/money.ts';
-import { createSession } from '../src/session.ts';
+import { createBrowserSession, createSession } from '../src/session.ts';
 
 function memory() {
   const m = new Map();
@@ -13,6 +13,27 @@ function memory() {
     removeItem: (k) => m.delete(k),
   };
 }
+
+test('browser login survives a fresh tab, migrates legacy tokens and stays cleared after logout', () => {
+  const localStorage = memory(),
+    sessionStorage = memory();
+  const tokens = { accessToken: 'access', refreshToken: 'refresh' };
+  sessionStorage.setItem('kokom.session', JSON.stringify(tokens));
+  const first = createBrowserSession('http://gateway', { localStorage, sessionStorage });
+  assert.deepEqual(first.getSnapshot(), tokens);
+  assert.equal(sessionStorage.getItem('kokom.session'), null);
+  const reopened = createBrowserSession('http://gateway', {
+    localStorage,
+    sessionStorage: memory(),
+  });
+  assert.deepEqual(reopened.getSnapshot(), tokens);
+  reopened.set({ accessToken: null, refreshToken: null });
+  assert.equal(
+    createBrowserSession('http://gateway', { localStorage, sessionStorage }).getSnapshot()
+      .accessToken,
+    null,
+  );
+});
 test('decimal money rejects fractional cents and unsafe amounts', () => {
   assert.equal(decimalUnits('0.29'), 29);
   assert.equal(decimalUnits('120.1'), 12010);

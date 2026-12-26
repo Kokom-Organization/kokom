@@ -1,0 +1,139 @@
+import { useEffect, useRef, useState } from 'react';
+
+export function VoiceRecorder({
+  onReady,
+  disabled,
+}: {
+  onReady: (audio: Blob, durationMs: number) => void;
+  disabled: boolean;
+}) {
+  const [status, setStatus] = useState<'idle' | 'starting' | 'recording'>('idle');
+  const [error, setError] = useState('');
+  const [seconds, setSeconds] = useState(0);
+  const active = useRef<{
+    recorder: MediaRecorder;
+    stream: MediaStream;
+    timer: ReturnType<typeof setInterval>;
+    discard: boolean;
+  } | null>(null);
+  const generation = useRef(0);
+  function stop(discard = false) {
+    const state = active.current;
+    if (state) {
+      state.discard = discard;
+      clearInterval(state.timer);
+      if (state.recorder.state !== 'inactive') state.recorder.stop();
+      state.stream.getTracks().forEach((t) => t.stop());
+    }
+  }
+  useEffect(
+    () => () => {
+      generation.current++;
+      stop(true);
+    },
+    [],
+  );
+  async function start() {
+    setError('');
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setError('Voice recording needs HTTPS or localhost and a supported browser.');
+      return;
+    }
+    const version = ++generation.current;
+    setStatus('starting');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (version !== generation.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      const mimeType = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'].find(
+        (type) => MediaRecorder.isTypeSupported(type),
+      );
+      if (!mimeType) {
+        stream.getTracks().forEach((t) => t.stop());
+        throw new Error('This browser cannot record a supported voice format.');
+      }
+      let recorder: MediaRecorder;
+      try {
+        recorder = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 32000 });
+      } catch (error) {
+        stream.getTracks().forEach((t) => t.stop());
+        throw error;
+      }
+      const chunks: Blob[] = [],
+        started = Date.now();
+      const state = {
+        recorder,
+        stream,
+        timer: setInterval(() => {
+          const elapsed = Date.now() - started;
+          setSeconds(Math.floor(elapsed / 1000));
+          if (elapsed >= 119000) stop();
+        }, 250),
+        discard: false,
+      };
+      active.current = state;
+      recorder.ondataavailable = (event) => {
+        if (event.data.size) chunks.push(event.data);
+      };
+      recorder.onerror = () => {
+        state.discard = true;
+        stop(true);
+        setError('Recording failed. Please try again.');
+      };
+      recorder.onstop = () => {
+        clearInterval(state.timer);
+        stream.getTracks().forEach((t) => t.stop());
+        active.current = null;
+        if (version !== generation.current) return;
+        setStatus('idle');
+        if (!state.discard) {
+          const blob = new Blob(chunks, { type: recorder.mimeType });
+          if (!blob.size || blob.size > 1000000)
+            setError('Recording is empty or larger than 1 MB. Please record a shorter note.');
+          else onReady(blob, Math.min(120000, Math.max(1, Date.now() - started)));
+        }
+      };
+      recorder.start();
+      setSeconds(0);
+      setStatus('recording');
+    } catch (error) {
+      stop(true);
+      active.current = null;
+      if (version === generation.current) {
+        setStatus('idle');
+        setError(error instanceof Error ? error.message : 'Microphone access failed');
+      }
+    }
+  }
+  return (
+    <div className="chat-recorder">
+      {status === 'idle' ? (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => void start()}
+          aria-label="Record voice message"
+        >
+          🎙 <span>Voice note</span>
+        </button>
+      ) : status === 'starting' ? (
+        <span role="status">Opening microphone…</span>
+      ) : (
+        <>
+          <span role="status" className="chat-recording">
+            ● Recording {seconds}s / 120s
+          </span>
+          <button type="button" onClick={() => stop()}>
+            Stop & preview
+          </button>
+          <button type="button" onClick={() => stop(true)}>
+            Cancel
+          </button>
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </div>
+  );
+}

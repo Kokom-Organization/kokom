@@ -8,24 +8,31 @@ import { loadConfig } from '../src/config.ts';
 import { startGrpcServer } from '../src/grpc/server.ts';
 
 test('defaults to the assigned ports and rejects unsafe production or TLS configs', () => {
-  const config = loadConfig({});
+  const database = { DATABASE_URL: 'postgresql://identity:test@db:5432/kokom?schema=identity' };
+  const config = loadConfig(database);
   assert.equal(config.HTTP_PORT, 4001);
   assert.equal(config.GRPC_PORT, 5001);
   assert.equal(config.ACCESS_TOKEN_TTL, '15m');
   assert.equal(config.REFRESH_TOKEN_TTL_DAYS, 7);
   assert.throws(() => loadConfig({ HTTP_PORT: '70000' }), /HTTP_PORT/);
-  assert.throws(() => loadConfig({ NODE_ENV: 'production' }), /production requires/);
-  assert.throws(() => loadConfig({ GRPC_TLS_ENABLED: 'true' }), /GRPC_KEY_FILE, GRPC_CERT_FILE/);
+  assert.throws(() => loadConfig({}), /DATABASE_URL/);
+  assert.throws(() => loadConfig({ DATABASE_URL: '' }), /DATABASE_URL/);
+  assert.throws(() => loadConfig({ DATABASE_URL: '  ' }), /DATABASE_URL/);
+  assert.throws(() => loadConfig({ ...database, NODE_ENV: 'production' }), /production requires/);
+  assert.throws(
+    () => loadConfig({ ...database, GRPC_TLS_ENABLED: 'true' }),
+    /GRPC_KEY_FILE, GRPC_CERT_FILE/,
+  );
   // Empty optional values loaded from .env should be treated as unset when TLS is off.
   const fromDotEnv = loadConfig({
     GRPC_TLS_ENABLED: 'false',
     GRPC_KEY_FILE: '',
     GRPC_CERT_FILE: '',
-    DATABASE_URL: '',
+    ...database,
   });
   assert.equal(fromDotEnv.GRPC_KEY_FILE, undefined);
   assert.equal(fromDotEnv.GRPC_CERT_FILE, undefined);
-  assert.equal(fromDotEnv.DATABASE_URL, undefined);
+  assert.equal(fromDotEnv.DATABASE_URL, database.DATABASE_URL);
   const prod = loadConfig({
     NODE_ENV: 'production',
     GRPC_TLS_ENABLED: 'true',

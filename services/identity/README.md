@@ -14,10 +14,10 @@ pnpm --filter @kokom/identity test
 pnpm --filter @kokom/identity dev
 ```
 
-When `DATABASE_URL` is set, Identity connects to PostgreSQL (`?schema=identity`) via Prisma
+Identity requires `DATABASE_URL` and connects to PostgreSQL (`?schema=identity`) via Prisma
 `6.19.0` and persists users, refresh tokens, signing keys, rules, rule history, reports and audit
-logs. Without `DATABASE_URL` in development, it starts with an in-memory repository seeded with
-the Section 9 default global rules so JWKS, auth and gRPC flows can still be tested immediately.
+logs. Missing or empty `DATABASE_URL` stops startup instead of accepting temporary accounts
+that disappear after a restart. In-memory repositories are used only by explicit test harnesses.
 
 For a full isolated dev stack (PostgreSQL + Valkey + migrations + Identity):
 

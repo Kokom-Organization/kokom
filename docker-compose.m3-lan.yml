@@ -1,0 +1,142 @@
+# M3's APIs with real Identity/Location on M1 and Group/Event on M2.
+# Run with --env-file gateway/.env -p kokom-m3-lan. Data stays separate from the shared stack.
+include:
+  - ./gateway/compose.yml
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: kokom
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in gateway/.env}
+      POSTGRES_DB: kokom
+    ports: ['127.0.0.1:${M3_POSTGRES_PORT:-25435}:5432']
+    volumes: [pgdata_m3_lan:/var/lib/postgresql/data]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U kokom -d kokom']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  valkey:
+    image: valkey/valkey:8-alpine
+    ports: ['127.0.0.1:${M3_VALKEY_PORT:-26385}:6379']
+    volumes: [valkeydata_m3_lan:/data]
+    healthcheck:
+      test: ['CMD', 'valkey-cli', 'ping']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  livekit:
+    image: livekit/livekit-server:v1.14.1
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: 7881
+          port_range_start: 50000
+          port_range_end: 50020
+          use_external_ip: false
+          node_ip: ${LIVEKIT_NODE_IP:?Set M3's reachable LAN IP}
+          enable_loopback_candidate: true
+        room:
+          auto_create: false
+        keys:
+          ${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET:?Set LIVEKIT_API_SECRET}
+        webhook:
+          api_key: ${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY}
+          urls:
+            - http://call:4006/webhooks/livekit
+    ports: ['7880:7880', '7881:7881', '50000-50020:50000-50020/udp']
+  migrate-expense:
+    image: kokom-expense:m3-lan
+    build:
+      context: .
+      dockerfile: services/expense/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://kokom:${POSTGRES_PASSWORD:?Set password}@postgres:5432/kokom?schema=expense
+    command: ['node_modules/.bin/prisma', 'migrate', 'deploy']
+    depends_on:
+      postgres:
+        condition: service_healthy
+  migrate-call:
+    image: kokom-call:m3-lan
+    build:
+      context: .
+      dockerfile: services/call/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://kokom:${POSTGRES_PASSWORD:?Set password}@postgres:5432/kokom?schema=call
+    command: ['node_modules/.bin/prisma', 'migrate', 'deploy']
+    depends_on:
+      postgres:
+        condition: service_healthy
+  expense:
+    image: kokom-expense:m3-lan
+    pull_policy: never
+    env_file: ./services/expense/.env
+    environment:
+      DATABASE_URL: postgresql://kokom:${POSTGRES_PASSWORD:?Set password}@postgres:5432/kokom?schema=expense
+      VALKEY_URL: redis://valkey:6379
+      EXPENSE_SERVICE_PRIVATE_KEY_FILE: /run/expense/expense-private.pem
+    volumes: ['./.local/m3-lan-keys/expense-private.pem:/run/expense/expense-private.pem:ro']
+    ports: ['4005:4005', '5005:5005']
+    depends_on:
+      migrate-expense:
+        condition: service_completed_successfully
+      valkey:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4005/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+    restart: 'no'
+  call:
+    image: kokom-call:m3-lan
+    pull_policy: never
+    env_file: ./services/call/.env
+    environment:
+      DATABASE_URL: postgresql://kokom:${POSTGRES_PASSWORD:?Set password}@postgres:5432/kokom?schema=call
+      VALKEY_URL: redis://valkey:6379
+      LIVEKIT_URL: http://livekit:7880
+    ports: ['4006:4006', '5006:5006']
+    depends_on:
+      migrate-call:
+        condition: service_completed_successfully
+      valkey:
+        condition: service_healthy
+      livekit:
+        condition: service_started
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4006/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+    restart: 'no'
+  web:
+    image: kokom-web:m3-lan
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    ports: ['127.0.0.1:5173:8081']
+    depends_on:
+      gateway:
+        condition: service_healthy
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: 'no'
+volumes:
+  pgdata_m3_lan:
+  valkeydata_m3_lan:

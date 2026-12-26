@@ -59,6 +59,25 @@ test(
       organization: org,
     });
     assert.equal(created.email, email);
+    // A fresh connection must see the same account; duplicate signup must not recreate it.
+    const reopened = new PrismaClient();
+    try {
+      const persisted = await createPrismaIdentityRepository(reopened).findUserByEmail(email);
+      assert.equal(persisted.id, created.id);
+      await assert.rejects(
+        auth.signup({
+          name: 'Duplicate',
+          email,
+          password: 'password123',
+          dateOfBirth: '1995-04-12',
+          region: 'IN',
+          organization: org,
+        }),
+        (error) => error.code === 'CONFLICT',
+      );
+    } finally {
+      await reopened.$disconnect();
+    }
 
     // Ensure user profile is cached under identity:user:{id}.
     const cachedUserRaw = await cache.get(CACHE_KEYS.user(created.id));
