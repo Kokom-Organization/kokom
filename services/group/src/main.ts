@@ -4,7 +4,7 @@ import { createAuthVerifier } from '@kokom/auth-verify';
 import { createRulesClient } from '@kokom/rules';
 import { PrismaClient } from '@prisma/client';
 import type { Server } from 'node:http';
-import { loadConfig } from './config.ts';
+import { loadConfig, resolveStorageConfig } from './config.ts';
 import { createLogger } from './adapters/common.ts';
 import { createValkeyStore } from './cache/valkey.ts';
 import { createIdentityClient } from './clients/identity.client.ts';
@@ -85,12 +85,7 @@ async function bootstrap() {
   const notificationRepo = createNotificationRepository(prisma);
   const photoRepo = createPhotoRepository(prisma);
 
-  const storage = createPhotoStorage({
-    endpoint: config.MINIO_ENDPOINT,
-    accessKey: config.MINIO_ACCESS_KEY,
-    secretKey: config.MINIO_SECRET_KEY,
-    bucket: config.MINIO_BUCKET,
-  });
+  const storage = createPhotoStorage(resolveStorageConfig(config));
 
   const thumbnails: PhotoThumbnailDispatcher = storage.configured
     ? createPhotoThumbnailSystem({
@@ -102,8 +97,8 @@ async function bootstrap() {
     : {
         async enqueue() {
           logger.debug(
-            { event: 'photo_thumbnail_skipped_no_minio' },
-            'MinIO not configured; skipping thumbnail job enqueue',
+            { event: 'photo_thumbnail_skipped_no_storage' },
+            'Photo storage not configured; skipping thumbnail job enqueue',
           );
         },
         async close() {},

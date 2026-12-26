@@ -1,5 +1,6 @@
-# Laptop 2 (M2) infrastructure: PostgreSQL, Valkey, MinIO, Mailpit.
-# Matches Kokom v0.3 section 5 & section 16 (and docker-compose.laptop1.yml conventions).
+# Laptop 2 (M2) infrastructure: PostgreSQL, Valkey, Floci (local S3 emulator), optional Mailpit.
+# Matches Kokom v0.4 sections 2.1, 5 & 16.
+# Floci is strictly for local development, testing, and CI; never deploy Floci publicly.
 services:
   postgres:
     image: postgis/postgis:16-3.4-alpine
@@ -27,36 +28,47 @@ services:
       timeout: 5s
       retries: 10
 
-  minio:
-    # MinIO removed official images from Docker Hub; pgsty/minio is a public drop-in mirror.
-    image: pgsty/minio:latest
-    command: server /data --console-address ":9001"
+  floci:
+    image: '${FLOCI_IMAGE:-floci/floci:latest}'
     environment:
-      MINIO_ROOT_USER: kokom
-      MINIO_ROOT_PASSWORD: kokom-dev-password
+      FLOCI_STORAGE_PERSISTENT_PATH: '/app/data'
+      FLOCI_STORAGE_MODE: 'persistent'
+      FLOCI_HOSTNAME: 'floci'
+      FLOCI_SERVICES_S3_ENFORCE_AUTH: 'true'
     ports:
-      - '9000:9000'
-      - '9001:9001'
+      - '${FLOCI_BIND_ADDR:-127.0.0.1}:4566:4566'
     volumes:
-      - miniodata_l2:/data
+      - flocidata_l2:/app/data
+    networks:
+      default:
+        aliases:
+          - 's3.localhost.floci.io'
     healthcheck:
-      test: ['CMD', 'mc', 'ready', 'local']
+      test: ['CMD', '/usr/local/bin/healthcheck.sh']
       interval: 5s
-      timeout: 5s
-      retries: 10
+      timeout: 4s
+      start_period: 10s
+      retries: 30
 
-  minio-init:
-    image: pgsty/mc:latest
+  floci-init:
+    image: 'amazon/aws-cli:2.24.0'
+    entrypoint: ['/bin/sh', '-ec']
+    command: ["sed 's/\\r$//' /scripts/init-floci.sh | /bin/sh"]
+    environment:
+      AWS_ACCESS_KEY_ID: 'test'
+      AWS_SECRET_ACCESS_KEY: 'test'
+      AWS_REGION: '${AWS_REGION:-us-east-1}'
+      AWS_ENDPOINT_URL: 'http://floci:4566'
+      S3_BUCKET: '${S3_BUCKET:-kokom-photos}'
+      S3_CORS_ORIGINS: '${GATEWAY_CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}'
+    volumes:
+      - './scripts/init-floci.sh:/scripts/init-floci.sh:ro'
     depends_on:
-      minio:
+      floci:
         condition: service_healthy
-    entrypoint: >
-      /bin/sh -c "
-      mc alias set local http://minio:9000 kokom kokom-dev-password &&
-      mc mb --ignore-existing local/kokom-photos &&
-      mc anonymous set none local/kokom-photos
-      "
+    restart: 'no'
 
+  # Optional development-only SMTP inbox (only needed if using Nodemailer SMTP).
   mailpit:
     image: axllent/mailpit:latest
     ports:
@@ -65,4 +77,4 @@ services:
 
 volumes:
   pgdata_l2:
-  miniodata_l2:
+  flocidata_l2:

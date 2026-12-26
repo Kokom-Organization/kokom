@@ -34,8 +34,11 @@ export type PhotoStorage = {
 };
 
 export type PhotoStorageOptions = {
+  /** Optional custom S3 endpoint (e.g. Floci http://s3.localhost.floci.io:4566). Omit for AWS S3. */
   endpoint?: string;
+  /** Optional static access key (local Floci). Omit with secretKey in prod to use IAM roles. */
   accessKey?: string;
+  /** Optional static secret key (local Floci). Omit with accessKey in prod to use IAM roles. */
   secretKey?: string;
   bucket?: string;
   region?: string;
@@ -51,30 +54,42 @@ function isNotFoundError(error: unknown): boolean {
   return code === 'NotFound' || code === 'NoSuchKey' || status === 404;
 }
 
+export function buildS3ClientConfig(options: PhotoStorageOptions) {
+  const hasAccessKey = Boolean(options.accessKey);
+  const hasSecretKey = Boolean(options.secretKey);
+  if (hasAccessKey !== hasSecretKey) {
+    throw new Error(
+      'Photo storage requires both AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, or neither (for IAM roles)',
+    );
+  }
+
+  return {
+    region: options.region ?? 'us-east-1',
+    // Path-style URLs are required for custom S3 endpoints like Floci; AWS S3 uses virtual-hosted style.
+    forcePathStyle: Boolean(options.endpoint),
+    ...(options.endpoint ? { endpoint: options.endpoint } : {}),
+    ...(hasAccessKey && hasSecretKey
+      ? {
+          credentials: {
+            accessKeyId: options.accessKey!,
+            secretAccessKey: options.secretKey!,
+          },
+        }
+      : {}),
+  };
+}
+
 export function createPhotoStorage(options: PhotoStorageOptions): PhotoStorage {
   const bucket = options.bucket ?? '';
-  const configured = Boolean(
-    options.endpoint && options.accessKey && options.secretKey && options.bucket,
-  );
+  const configured = Boolean(options.bucket);
 
-  const client = configured
-    ? new S3Client({
-        endpoint: options.endpoint,
-        region: options.region ?? 'us-east-1',
-        // Path-style URLs are required for MinIO compatibility.
-        forcePathStyle: true,
-        credentials: {
-          accessKeyId: options.accessKey!,
-          secretAccessKey: options.secretKey!,
-        },
-      })
-    : undefined;
+  const client = configured ? new S3Client(buildS3ClientConfig(options)) : undefined;
 
   function requireClient(): S3Client {
     if (!client) {
       throw new AppError(
         'INTERNAL',
-        'Photo storage is not configured (set MINIO_ENDPOINT, MINIO_ACCESS_KEY, MINIO_SECRET_KEY, MINIO_BUCKET)',
+        'Photo storage is not configured (set S3_BUCKET, and optionally AWS_REGION, AWS_ENDPOINT_URL, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY)',
       );
     }
     return client;

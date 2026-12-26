@@ -6,6 +6,8 @@ import sharp from 'sharp';
 import supertest from 'supertest';
 import { AppError, createLogger } from '../src/adapters/common.ts';
 import { createApp } from '../src/app.ts';
+import { buildS3ClientConfig, createPhotoStorage } from '../src/clients/storage.ts';
+import { loadConfig, resolveStorageConfig } from '../src/config.ts';
 import { createGroupService } from '../src/services/group.service.ts';
 import { processPhotoBuffer } from '../src/services/image-processor.ts';
 import { createInviteService } from '../src/services/invite.service.ts';
@@ -448,4 +450,166 @@ test('processPhotoThumbnailJob updates thumbnail for valid image and rejects spo
   assert.equal(badRes, null);
   assert.equal(storage.objects.has(badKey), false);
   assert.ok((await photoRepo.findById(badPhoto.id)).deletedAt);
+});
+
+test('buildS3ClientConfig and presigned URLs support Floci endpoint and AWS S3 IAM mode (M2-GRP-04)', async () => {
+  // 1. Local Floci mode: explicit endpoint -> forcePathStyle true + static credentials.
+  const flociCfg = buildS3ClientConfig({
+    endpoint: 'http://s3.localhost.floci.io:4566',
+    region: 'us-east-1',
+    accessKey: 'test',
+    secretKey: 'test',
+    bucket: 'kokom-photos',
+  });
+  assert.equal(flociCfg.endpoint, 'http://s3.localhost.floci.io:4566');
+  assert.equal(flociCfg.forcePathStyle, true);
+  assert.deepEqual(flociCfg.credentials, { accessKeyId: 'test', secretAccessKey: 'test' });
+
+  const flociStorage = createPhotoStorage({
+    endpoint: 'http://192.168.1.20:4566',
+    region: 'us-east-1',
+    accessKey: 'test',
+    secretKey: 'test',
+    bucket: 'kokom-photos',
+  });
+  try {
+    assert.equal(flociStorage.configured, true);
+    const putUrl = await flociStorage.createPresignedUploadUrl({
+      objectKey: 'groups/g1/photos/sample.jpg',
+      mimeType: 'image/jpeg',
+    });
+    const parsedPut = new URL(putUrl);
+    assert.equal(parsedPut.origin, 'http://192.168.1.20:4566');
+    assert.equal(parsedPut.pathname, '/kokom-photos/groups/g1/photos/sample.jpg');
+    assert.equal(parsedPut.searchParams.has('X-Amz-Signature'), true);
+
+    const getUrl = await flociStorage.createPresignedDownloadUrl({
+      objectKey: 'groups/g1/thumbs/sample.webp',
+    });
+    const parsedGet = new URL(getUrl);
+    assert.equal(parsedGet.origin, 'http://192.168.1.20:4566');
+    assert.equal(parsedGet.pathname, '/kokom-photos/groups/g1/thumbs/sample.webp');
+  } finally {
+    flociStorage.close();
+  }
+
+  // 2. Production AWS S3 IAM mode: no endpoint and no static credentials -> virtual-hosted style.
+  const awsCfg = buildS3ClientConfig({
+    region: 'ap-south-1',
+    bucket: 'kokom-photos',
+  });
+  assert.equal('endpoint' in awsCfg, false);
+  assert.equal('credentials' in awsCfg, false);
+  assert.equal(awsCfg.forcePathStyle, false);
+  assert.equal(awsCfg.region, 'ap-south-1');
+
+  const awsStorage = createPhotoStorage({
+    region: 'ap-south-1',
+    bucket: 'kokom-photos',
+  });
+  try {
+    assert.equal(awsStorage.configured, true);
+  } finally {
+    awsStorage.close();
+  }
+
+  // 3. Unconfigured (no bucket) disables storage cleanly and throws INTERNAL on use.
+  const unconfigured = createPhotoStorage({});
+  assert.equal(unconfigured.configured, false);
+  await assert.rejects(
+    unconfigured.createPresignedUploadUrl({
+      objectKey: 'groups/g1/photos/a.jpg',
+      mimeType: 'image/jpeg',
+    }),
+    (error) => error instanceof AppError && error.code === 'INTERNAL',
+  );
+
+  // 4. Partial static credentials rejected.
+  assert.throws(() => buildS3ClientConfig({ accessKey: 'only-key', bucket: 'kokom-photos' }));
+  assert.throws(() => buildS3ClientConfig({ secretKey: 'only-secret', bucket: 'kokom-photos' }));
+});
+
+test('loadConfig resolves AWS_* / S3_BUCKET env vars, falls back to MINIO_*, and blocks Floci in production', () => {
+  const baseEnv = {
+    DATABASE_URL: 'postgresql://kokom:kokom@127.0.0.1:5433/kokom?schema=group',
+  };
+
+  // Canonical AWS_* / S3_BUCKET take precedence over legacy MINIO_*.
+  const awsPreferred = resolveStorageConfig(
+    loadConfig({
+      ...baseEnv,
+      AWS_ENDPOINT_URL: 'http://s3.localhost.floci.io:4566',
+      AWS_REGION: 'ap-south-1',
+      AWS_ACCESS_KEY_ID: 'test',
+      AWS_SECRET_ACCESS_KEY: 'test',
+      S3_BUCKET: 'kokom-photos-v4',
+      MINIO_ENDPOINT: 'http://127.0.0.1:9000',
+      MINIO_ACCESS_KEY: 'old',
+      MINIO_SECRET_KEY: 'old',
+      MINIO_BUCKET: 'old-bucket',
+    }),
+  );
+  assert.deepEqual(awsPreferred, {
+    endpoint: 'http://s3.localhost.floci.io:4566',
+    region: 'ap-south-1',
+    accessKey: 'test',
+    secretKey: 'test',
+    bucket: 'kokom-photos-v4',
+  });
+
+  // Temporary fallback to legacy MINIO_* still works for shared docker-compose.yml.
+  const minioFallback = resolveStorageConfig(
+    loadConfig({
+      ...baseEnv,
+      MINIO_ENDPOINT: 'http://s3.localhost.floci.io:4566',
+      MINIO_ACCESS_KEY: 'test',
+      MINIO_SECRET_KEY: 'test',
+      MINIO_BUCKET: 'kokom-photos',
+    }),
+  );
+  assert.deepEqual(minioFallback, {
+    endpoint: 'http://s3.localhost.floci.io:4566',
+    region: 'us-east-1',
+    accessKey: 'test',
+    secretKey: 'test',
+    bucket: 'kokom-photos',
+  });
+
+  // Production AWS S3 IAM mode works with endpoint and credentials omitted.
+  const prodAws = resolveStorageConfig(
+    loadConfig({
+      ...baseEnv,
+      NODE_ENV: 'production',
+      GRPC_TLS_ENABLED: 'true',
+      GRPC_KEY_FILE: '/certs/group.key',
+      GRPC_CERT_FILE: '/certs/group.crt',
+      AUTH_ALLOW_TEST_KEY: 'false',
+      AWS_REGION: 'ap-south-1',
+      S3_BUCKET: 'kokom-photos',
+    }),
+  );
+  assert.deepEqual(prodAws, {
+    endpoint: undefined,
+    region: 'ap-south-1',
+    accessKey: undefined,
+    secretKey: undefined,
+    bucket: 'kokom-photos',
+  });
+
+  // Partial static credentials rejected by loadConfig.
+  assert.throws(() => loadConfig({ ...baseEnv, AWS_ACCESS_KEY_ID: 'only-key' }));
+
+  // Floci endpoint is blocked when NODE_ENV=production.
+  assert.throws(() =>
+    loadConfig({
+      ...baseEnv,
+      NODE_ENV: 'production',
+      GRPC_TLS_ENABLED: 'true',
+      GRPC_KEY_FILE: '/certs/group.key',
+      GRPC_CERT_FILE: '/certs/group.crt',
+      AUTH_ALLOW_TEST_KEY: 'false',
+      AWS_ENDPOINT_URL: 'http://s3.localhost.floci.io:4566',
+      S3_BUCKET: 'kokom-photos',
+    }),
+  );
 });
