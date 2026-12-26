@@ -38,30 +38,31 @@ export interface SigningKeyManager {
 }
 
 async function ensurePrivateKeyPem(keyDir: string): Promise<Buffer> {
-  await mkdir(keyDir, { recursive: true, mode: 0o700 });
   const keyPath = join(keyDir, 'identity-private.pem');
+  // Read first so pre-mounted read-only secret directories work without write permissions.
   try {
     return await readFile(keyPath);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-
-    const temporaryDir = await mkdtemp(join(keyDir, '.identity-'));
-    try {
-      const { privateKey } = await generate('rsa', { modulusLength: 2048 });
-      const temporaryKey = join(temporaryDir, 'identity-private.pem');
-      await writeFile(temporaryKey, privateKey.export({ type: 'pkcs8', format: 'pem' }), {
-        flag: 'wx',
-        mode: 0o600,
-      });
-      // Publish atomically without replacing another startup process's key.
-      await link(temporaryKey, keyPath).catch((linkError: NodeJS.ErrnoException) => {
-        if (linkError.code !== 'EEXIST') throw linkError;
-      });
-    } finally {
-      await rm(temporaryDir, { recursive: true, force: true });
-    }
-    return readFile(keyPath);
   }
+
+  await mkdir(keyDir, { recursive: true, mode: 0o700 });
+  const temporaryDir = await mkdtemp(join(keyDir, '.identity-'));
+  try {
+    const { privateKey } = await generate('rsa', { modulusLength: 2048 });
+    const temporaryKey = join(temporaryDir, 'identity-private.pem');
+    await writeFile(temporaryKey, privateKey.export({ type: 'pkcs8', format: 'pem' }), {
+      flag: 'wx',
+      mode: 0o600,
+    });
+    // Publish atomically without replacing another startup process's key.
+    await link(temporaryKey, keyPath).catch((linkError: NodeJS.ErrnoException) => {
+      if (linkError.code !== 'EEXIST') throw linkError;
+    });
+  } finally {
+    await rm(temporaryDir, { recursive: true, force: true });
+  }
+  return readFile(keyPath);
 }
 
 export async function createSigningKeyManager(

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createPublicKey } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -10,7 +10,7 @@ import { credentials, loadPackageDefinition, status } from '@grpc/grpc-js';
 import { loadSync } from '@grpc/proto-loader';
 import { createApp } from '../src/app.ts';
 import { startGrpcServer } from '../src/grpc/server.ts';
-import { loadPublicKeys } from '../src/services/signing-keys.service.ts';
+import { createSigningKeyManager, loadPublicKeys } from '../src/services/signing-keys.service.ts';
 
 test('startup reuses one signing key and HTTP and gRPC publish the same public key', async (t) => {
   const keyDir = await mkdtemp(join(tmpdir(), 'kokom-identity-'));
@@ -67,4 +67,33 @@ test('a corrupt private key fails startup instead of silently rotating it', asyn
   t.after(() => rm(keyDir, { recursive: true, force: true }));
   await writeFile(join(keyDir, 'identity-private.pem'), 'invalid key');
   await assert.rejects(loadPublicKeys(keyDir));
+});
+
+test('M1-DOC-01 two replicas reading a pre-mounted read-only key share the same kid', async (t) => {
+  const keyDir = await mkdtemp(join(tmpdir(), 'kokom-identity-ro-'));
+  t.after(async () => {
+    await chmod(keyDir, 0o700).catch(() => undefined);
+    await rm(keyDir, { recursive: true, force: true });
+  });
+
+  // Pre-generate key once, then mark directory read-only on POSIX systems.
+  const seed = await createSigningKeyManager(keyDir);
+  if (process.platform !== 'win32') {
+    await chmod(join(keyDir, 'identity-private.pem'), 0o400);
+    await chmod(keyDir, 0o500);
+  }
+
+  const replica1 = await createSigningKeyManager(keyDir);
+  const replica2 = await createSigningKeyManager(keyDir);
+  assert.equal(replica1.kid, seed.kid);
+  assert.equal(replica2.kid, seed.kid);
+
+  const token = await replica1.signAccessToken({
+    id: '00000000-0000-4000-8000-000000000001',
+    role: 'USER',
+    region: 'IN',
+    organization: 'kokom',
+  });
+  const verified = await replica2.verifyAccessToken(token);
+  assert.equal(verified.id, '00000000-0000-4000-8000-000000000001');
 });
