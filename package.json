@@ -17,6 +17,7 @@
     "stack:infra": "node scripts/stack.mjs infra",
     "stack:down": "node scripts/stack.mjs down",
     "stack:check": "node scripts/stack.mjs check",
+    "smoke": "node scripts/smoke.mjs",
     "stack:logs": "node scripts/stack.mjs logs",
     "proto:lint": "node scripts/proto-lint.mjs"
   },

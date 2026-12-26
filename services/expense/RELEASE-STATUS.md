@@ -13,11 +13,11 @@ Verified locally on 2026-12-25:
 - A backup restored successfully into a fresh scratch database; financial totals, settlement idempotency keys, outbox state, membership history and receiver receipt counts matched. The drill removed the scratch database afterward.
 - Expense formatting checks passed.
 
-The [real-service acceptance run for b2769ad](https://github.com/Kokom-Organization/kokom/actions/runs/51784719041) failed when Group returned 500 on member leave after PostgreSQL recovery. The ordinary Expense workflow passed. The acceptance script now checks database-backed Identity, rules, Group and Expense reads before continuing writes, uses fresh HTTP connections across deliberate restarts, and waits up to 315 seconds for persisted notification delivery to accommodate the worker's capped five-minute backoff. Successful drills no longer rerun migration containers in cleanup. The complete revised acceptance flow and its downstream database/restore checks passed locally; the fix still needs to be committed, pushed and verified in GitHub Actions.
+The recovery fix was committed as `3dc2b27`. The revised [real-service acceptance workflow passed for 3480480](https://github.com/Kokom-Organization/kokom/actions/runs/51890039198); its result was verified on 2026-12-26. It checks database-backed readiness after deliberate restarts and allows the persisted notification worker's five-minute backoff before asserting delivery.
 
 Unfinished validation:
 
-- Confirm the revised real-service acceptance workflow passes in GitHub Actions after pushing the fix.
+- New M3 frontend, smoke and shared-package changes require their own GitHub Actions run after publication. See `docs/M3-STATUS.md` for current local verification.
 - Production certificates, credentials, ingress, alert routing, backup scheduling and representative capacity testing remain deployment inputs.
 
 See PRODUCTION.md for reproduction commands. Expense is not yet certified production complete.

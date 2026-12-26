@@ -1,11 +1,15 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useCallApi } from '../../calls/context.tsx';
 import { ErrorBanner } from '../../groups/components/ErrorBanner.tsx';
 import { useEventApi } from '../context.tsx';
 import type { StartCallResponse } from '../types.ts';
 
 export function CallGroupButton({ eventId, disabled }: { eventId: string; disabled?: boolean }) {
   const eventApi = useEventApi();
+  const calls = useCallApi();
+  const navigate = useNavigate();
   const [video, setVideo] = useState(true);
   const [callsEnabled, setCallsEnabled] = useState(eventApi.getRules()['feature.calls']);
   const [activeCall, setActiveCall] = useState<StartCallResponse | null>(() =>
@@ -13,8 +17,15 @@ export function CallGroupButton({ eventId, disabled }: { eventId: string; disabl
   );
 
   const callMutation = useMutation({
-    mutationFn: () => eventApi.startEventCall(eventId, video),
-    onSuccess: (res) => setActiveCall(res),
+    mutationFn: async () => {
+      const event = await eventApi.getEvent(eventId);
+      const call = await calls.start(event.groupId, video, eventId);
+      return { ...call, groupId: event.groupId };
+    },
+    onSuccess: (res) => {
+      setActiveCall(res);
+      navigate(`/groups/${res.groupId}/calls/${res.callId}?video=${res.videoEnabled ? '1' : '0'}`);
+    },
   });
 
   function toggleFeatureCalls() {
@@ -28,15 +39,14 @@ export function CallGroupButton({ eventId, disabled }: { eventId: string; disabl
       <div className="kg-row-between">
         <div>
           <h3>Call the group</h3>
-          <p className="kg-muted kg-small">
-            Starts a LiveKit room via <code>call-service</code> <code>StartGroupCall</code> (dummy
-            response in preview).
-          </p>
+          <p className="kg-muted kg-small">Start or join a group conversation for this event.</p>
         </div>
-        <label className="kg-row kg-small">
-          <input type="checkbox" checked={callsEnabled} onChange={toggleFeatureCalls} />
-          Simulate <code>feature.calls</code>
-        </label>
+        {calls.preview && (
+          <label className="kg-row kg-small">
+            <input type="checkbox" checked={callsEnabled} onChange={toggleFeatureCalls} />
+            Simulate <code>feature.calls</code>
+          </label>
+        )}
       </div>
 
       {!callsEnabled && (

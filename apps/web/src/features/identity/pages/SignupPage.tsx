@@ -43,9 +43,7 @@ export function SignupPage() {
       <div>
         <h1>Create Account</h1>
         <p className="ki-muted">
-          Signup validates age against <code>registration.minAge</code> and{' '}
-          <code>registration.maxAge</code> (try a date after 2014 to see{' '}
-          <code>422 RULE_VIOLATION</code>).
+          Make a little space for your favourite people. Add your details to get started.
         </p>
       </div>
 

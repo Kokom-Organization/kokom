@@ -8,6 +8,10 @@ pnpm stack:up
 pnpm stack:check
 ```
 
+After startup, `pnpm smoke` runs the complete six-service demo. The web app is
+available through Vite or the optional `docker-compose.web.yml` layer; see
+[web setup](../apps/web/README.md) and [the demo checklist](DEMO.md).
+
 The first command generates `.local/stack.env` with random development database,
 LiveKit and seed credentials, builds all six services, and waits for startup.
 Existing credentials are preserved. This directory is excluded from Git and
@@ -41,7 +45,8 @@ uses the gateway to reach all six APIs. It creates an expense, obtains a real
 LiveKit token, ends the call, uploads a private photo to Floci, checks CORS,
 waits for its BullMQ thumbnail and downloads it with a signed URL. It creates
 unique test groups and retains their financial audit data; calls are ended and
-confirmed photos deleted. This is separate from the later complete demo smoke.
+confirmed photos deleted. `pnpm smoke` additionally covers two users, invite/join,
+location/pins, settlements, events/RSVP, ringing and scoped admin rule propagation.
 
 ## Commands and persistent data
 

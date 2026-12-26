@@ -118,6 +118,27 @@ export function GroupDashboardPage() {
 
       <div className="kg-card-grid">
         <div className="kg-card">
+          <h3>Expenses</h3>
+          <p className="kg-muted">Shared purchases, balances and repayments.</p>
+          <Link to={`/groups/${group.id}/expenses`} className="kg-btn kg-btn-secondary">
+            Open Expenses
+          </Link>
+        </div>
+        <div className="kg-card">
+          <h3>Group Calls</h3>
+          <p className="kg-muted">Audio, video and call history.</p>
+          <Link to={`/groups/${group.id}/calls`} className="kg-btn kg-btn-secondary">
+            Open Calls
+          </Link>
+        </div>
+        <div className="kg-card">
+          <h3>Location</h3>
+          <p className="kg-muted">Share your location and meeting pins.</p>
+          <Link to={`/groups/${group.id}/location`} className="kg-btn kg-btn-secondary">
+            Open Map
+          </Link>
+        </div>
+        <div className="kg-card">
           <h3>Members</h3>
           <p className="kg-stat">
             {memberCount} / {api.getRules()['group.maxSize']}

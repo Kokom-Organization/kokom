@@ -26,6 +26,7 @@ function rethrowAsIdentityError(error: unknown): never {
 
 export interface HttpIdentityApiOptions extends HttpClientOptions {
   onTokensChange?: (tokens: { accessToken: string | null; refreshToken: string | null }) => void;
+  getRefreshToken?: () => string | null;
 }
 
 /**
@@ -79,8 +80,9 @@ export function createHttpIdentityApi(options: HttpIdentityApiOptions): Identity
     },
     async logout() {
       try {
-        if (refreshToken) {
-          await call<void>('POST', '/api/auth/logout', { refreshToken });
+        const currentRefreshToken = options.getRefreshToken?.() ?? refreshToken;
+        if (currentRefreshToken) {
+          await call<void>('POST', '/api/auth/logout', { refreshToken: currentRefreshToken });
         }
       } finally {
         cachedUser = null;

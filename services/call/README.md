@@ -72,7 +72,7 @@ Tests cover all HTTP routes, gRPC metadata, initiator impersonation, feature swi
 
 For a manual backend smoke check, set `ACCESS_TOKEN` and `GROUP_ID` to real Identity/Group values and run `pnpm --filter @kokom/call smoke`. The check starts a call, obtains a token, reads history and ends the call; it does not connect microphone or camera devices.
 
-The Call room frontend and a two-browser audio/video check are separate from these backend tests. Connect each browser using the returned `serverUrl` and `token`; require explicit user permission for microphone/camera capture. Do not put LiveKit API secrets in the frontend.
+The web app includes group call history, incoming-call notifications, a join screen and LiveKit room controls. Browsers join with microphone and camera off and enable devices through explicit controls. `pnpm --filter @kokom/web test:e2e` verifies two independent browsers exchanging real LiveKit audio/video with synthetic devices, followed by leave/end and history checks. Backend tests remain independent of this browser suite. LiveKit API secrets never enter the frontend.
 
 ## Deployment notes
 

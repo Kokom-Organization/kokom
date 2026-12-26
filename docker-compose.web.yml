@@ -1,0 +1,17 @@
+# Optional web layer for the shared development stack; use alongside docker-compose.yml.
+services:
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    ports:
+      - '${WEB_BIND_ADDR:-127.0.0.1}:${WEB_PORT:-5173}:8081'
+    depends_on:
+      gateway:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:uid=101,gid=101,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: 'no'

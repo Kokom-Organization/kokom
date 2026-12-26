@@ -4,6 +4,7 @@ export type HttpClientOptions = {
   baseUrl: string;
   getAccessToken: () => string | null;
   fetchImpl?: typeof fetch;
+  headers?: Record<string, string>;
 };
 
 function isErrorPayload(value: unknown): value is { error: ApiErrorPayload } {
@@ -37,6 +38,7 @@ export async function requestJson<T>(
 
   const headers: Record<string, string> = {
     Accept: 'application/json',
+    ...options.headers,
   };
   const token = options.getAccessToken();
   if (token) {

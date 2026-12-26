@@ -3,9 +3,10 @@ import { loadSync } from '@grpc/proto-loader';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
-import { generateKeyPair, exportJWK, SignJWT } from 'jose';
+import { generateKeyPair, exportJWK, exportSPKI, SignJWT } from 'jose';
+import { HealthImplementation } from 'grpc-health-check';
 
-import { fixtures } from './fixtures.ts';
+import { fixtures, TEST_USERS, DEFAULT_TEST_RULES } from './fixtures.ts';
 export { fixtures };
 
 export async function startFakes(ports = { group: 5003, identity: 5001, jwks: 4001 }) {
@@ -18,7 +19,37 @@ export async function startFakes(ports = { group: 5003, identity: 5001, jwks: 40
     alg: 'RS256',
     use: 'sig',
   };
+  async function token(id: string = fixtures.alice) {
+    const user = Object.values(TEST_USERS).find((user) => user.id === id);
+    if (!user) throw new Error('Unknown fixture user');
+    return new SignJWT({ role: user.role, region: user.region, org: user.organization })
+      .setProtectedHeader({ alg: 'RS256', kid: jwk.kid })
+      .setSubject(id)
+      .setIssuer('kokom-identity')
+      .setIssuedAt()
+      .setExpirationTime('15m')
+      .sign(privateKey);
+  }
   const jwksServer = createServer((request, response) => {
+    const url = new URL(request.url ?? '/', 'http://localhost');
+    if (request.method === 'GET' && url.pathname === '/__testing/token') {
+      const name = url.searchParams.get('user') ?? 'alice';
+      const user = Object.hasOwn(TEST_USERS, name)
+        ? TEST_USERS[name as keyof typeof TEST_USERS]
+        : undefined;
+      if (!user) {
+        response.writeHead(404).end();
+        return;
+      }
+      void token(user.id)
+        .then((accessToken) => {
+          response.setHeader('Content-Type', 'application/json');
+          response.setHeader('Cache-Control', 'no-store');
+          response.end(JSON.stringify({ accessToken }));
+        })
+        .catch(() => response.writeHead(500).end());
+      return;
+    }
     if (request.url !== '/.well-known/jwks.json') {
       response.writeHead(404).end();
       return;
@@ -26,7 +57,10 @@ export async function startFakes(ports = { group: 5003, identity: 5001, jwks: 40
     response.setHeader('Content-Type', 'application/json');
     response.end(JSON.stringify({ keys: [jwk] }));
   });
-  await new Promise<void>((resolve) => jwksServer.listen(ports.jwks, bindHost, resolve));
+  await new Promise<void>((resolve, reject) => {
+    jwksServer.once('error', reject);
+    jwksServer.listen(ports.jwks, bindHost, resolve);
+  });
   function definition(file: string) {
     return grpc.loadPackageDefinition(
       loadSync(fileURLToPath(new URL('../../../proto/' + file, import.meta.url)), {
@@ -40,6 +74,8 @@ export async function startFakes(ports = { group: 5003, identity: 5001, jwks: 40
   }
   const group = new grpc.Server(),
     identity = new grpc.Server();
+  new HealthImplementation({ '': 'SERVING', group: 'SERVING' }).addToServer(group);
+  new HealthImplementation({ '': 'SERVING', identity: 'SERVING' }).addToServer(identity);
   let receivedAuthorization = false;
   let notifications = 0;
   const members = [fixtures.alice, fixtures.bob] as string[];
@@ -82,8 +118,38 @@ export async function startFakes(ports = { group: 5003, identity: 5001, jwks: 40
   identity.addService(
     definition('identity/v1/identity.proto').kokom.identity.v1.IdentityService.service,
     {
+      getPublicKeys(_call: unknown, callback: grpc.sendUnaryData<unknown>) {
+        void exportSPKI(publicKey)
+          .then((pem) => callback(null, { keys: [{ kid: jwk.kid, alg: 'RS256', pem }] }))
+          .catch(callback);
+      },
+      getUser(
+        call: grpc.ServerUnaryCall<{ userId: string }, unknown>,
+        callback: grpc.sendUnaryData<unknown>,
+      ) {
+        const user = Object.values(TEST_USERS).find((user) => user.id === call.request.userId);
+        if (!user) {
+          callback({ code: grpc.status.NOT_FOUND, details: 'User not found' });
+          return;
+        }
+        callback(null, { ...user, status: 'ACTIVE' });
+      },
+      getUsers(
+        call: grpc.ServerUnaryCall<{ userIds: string[] }, unknown>,
+        callback: grpc.sendUnaryData<unknown>,
+      ) {
+        callback(null, {
+          users: Object.values(TEST_USERS)
+            .filter((user) => call.request.userIds.includes(user.id))
+            .map((user) => ({ ...user, status: 'ACTIVE' })),
+        });
+      },
       getEffectiveRules(_call: unknown, callback: grpc.sendUnaryData<unknown>) {
-        callback(null, { values: { 'feature.expenses': 'true' } });
+        callback(null, {
+          values: Object.fromEntries(
+            Object.entries(DEFAULT_TEST_RULES).map(([key, value]) => [key, JSON.stringify(value)]),
+          ),
+        });
       },
     },
   );
@@ -96,8 +162,16 @@ export async function startFakes(ports = { group: 5003, identity: 5001, jwks: 40
       ),
     );
   }
-  const groupPort = await bind(group, ports.group);
-  const identityPort = await bind(identity, ports.identity);
+  let groupPort: number, identityPort: number;
+  try {
+    groupPort = await bind(group, ports.group);
+    identityPort = await bind(identity, ports.identity);
+  } catch (error) {
+    group.forceShutdown();
+    identity.forceShutdown();
+    jwksServer.close();
+    throw error;
+  }
   const address = jwksServer.address();
   const jwksPort = typeof address === 'object' && address ? address.port : ports.jwks;
   return {
@@ -108,15 +182,7 @@ export async function startFakes(ports = { group: 5003, identity: 5001, jwks: 40
       NODE_ENV: 'test',
       AUTH_ALLOW_TEST_KEY: 'true',
     },
-    async token(id: string = fixtures.alice) {
-      return new SignJWT({ role: 'USER', region: 'IN', org: 'test' })
-        .setProtectedHeader({ alg: 'RS256', kid: jwk.kid })
-        .setSubject(id)
-        .setIssuer('kokom-identity')
-        .setIssuedAt()
-        .setExpirationTime('15m')
-        .sign(privateKey);
-    },
+    token,
     get forwardedToken() {
       return receivedAuthorization;
     },

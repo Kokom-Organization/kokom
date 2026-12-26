@@ -1,0 +1,36 @@
+name: Web app tests
+on:
+  push:
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npx --yes pnpm@9.15.0 install --frozen-lockfile
+      - run: npx prettier --check apps/web/src apps/web/test apps/web/e2e apps/web/playwright.config.mjs
+      - run: npx --yes pnpm@9.15.0 --filter @kokom/web test
+      - run: npx --yes pnpm@9.15.0 --filter @kokom/web build
+  m3-shared:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npx --yes pnpm@9.15.0 install --frozen-lockfile
+      - run: npx prettier --check packages/common packages/testing
+      - run: npx --yes pnpm@9.15.0 --filter @kokom/common typecheck
+      - run: npx --yes pnpm@9.15.0 --filter @kokom/testing typecheck
+      - run: npx --yes pnpm@9.15.0 test:shared
