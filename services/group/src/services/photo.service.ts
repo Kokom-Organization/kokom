@@ -138,7 +138,7 @@ export function createPhotoService(deps: PhotoServiceDependencies) {
         input.sizeBytes,
       );
 
-      // Verify the file actually exists in MinIO and enforce the real uploaded size.
+      // Verify the file actually exists in S3 storage (Floci locally / AWS S3 in prod).
       const head = await deps.storage.headObject(input.objectKey);
       if (!head.exists) {
         throw new AppError('NOT_FOUND', 'Uploaded photo object was not found in storage');

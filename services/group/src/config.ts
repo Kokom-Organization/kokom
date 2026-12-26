@@ -10,6 +10,18 @@ const emptyToUndefined = (value: unknown) => (value === '' ? undefined : value);
 const optionalNonEmpty = (fallback: string) =>
   z.preprocess(emptyToUndefined, z.string().min(1).default(fallback));
 
+const optionalHttpUrl = z.preprocess(
+  emptyToUndefined,
+  z
+    .string()
+    .url()
+    .refine(
+      (value) => value.startsWith('http://') || value.startsWith('https://'),
+      'URL must use http or https',
+    )
+    .optional(),
+);
+
 const envSchema = z.object({
   SERVICE_NAME: optionalNonEmpty('group'),
   NODE_ENV: z.preprocess(
@@ -41,7 +53,14 @@ const envSchema = z.object({
   GRPC_KEY_FILE: z.preprocess(emptyToUndefined, z.string().optional()),
   AUTH_ALLOW_TEST_KEY: booleanString,
   EXPENSE_SERVICE_PUBLIC_KEY_FILES: z.preprocess(emptyToUndefined, z.string().optional()),
-  MINIO_ENDPOINT: z.preprocess(emptyToUndefined, z.string().optional()),
+  // Canonical v0.4 photo storage env vars (Floci locally, AWS S3 + IAM in production).
+  AWS_ENDPOINT_URL: optionalHttpUrl,
+  AWS_REGION: optionalNonEmpty('us-east-1'),
+  AWS_ACCESS_KEY_ID: z.preprocess(emptyToUndefined, z.string().optional()),
+  AWS_SECRET_ACCESS_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+  S3_BUCKET: z.preprocess(emptyToUndefined, z.string().optional()),
+  // Deprecated v0.3 aliases kept only until shared docker-compose.yml migrates to AWS_*/S3_BUCKET.
+  MINIO_ENDPOINT: optionalHttpUrl,
   MINIO_ACCESS_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
   MINIO_SECRET_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
   MINIO_BUCKET: z.preprocess(emptyToUndefined, z.string().optional()),
@@ -55,6 +74,16 @@ const envSchema = z.object({
 
 export type AppConfig = z.infer<typeof envSchema>;
 
+export function resolveStorageConfig(config: AppConfig) {
+  return {
+    endpoint: config.AWS_ENDPOINT_URL ?? config.MINIO_ENDPOINT,
+    region: config.AWS_REGION,
+    accessKey: config.AWS_ACCESS_KEY_ID ?? config.MINIO_ACCESS_KEY,
+    secretKey: config.AWS_SECRET_ACCESS_KEY ?? config.MINIO_SECRET_KEY,
+    bucket: config.S3_BUCKET ?? config.MINIO_BUCKET,
+  };
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const parsed = envSchema.safeParse(env);
   if (!parsed.success) {
@@ -62,6 +91,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new Error(`Invalid environment configuration: ${issues.join('; ')}`);
   }
   const config = parsed.data;
+  const storage = resolveStorageConfig(config);
+  if (Boolean(storage.accessKey) !== Boolean(storage.secretKey)) {
+    throw new Error(
+      'Invalid environment configuration: AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY must be set together, or both omitted for IAM roles',
+    );
+  }
   if (config.NODE_ENV === 'production') {
     if (!config.GRPC_TLS_ENABLED) {
       throw new Error('Production requires GRPC_TLS_ENABLED=true');
@@ -71,6 +106,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     }
     if (!config.GRPC_KEY_FILE || !config.GRPC_CERT_FILE) {
       throw new Error('Production requires GRPC_KEY_FILE and GRPC_CERT_FILE');
+    }
+    if (storage.endpoint && new URL(storage.endpoint).hostname.toLowerCase().includes('floci')) {
+      throw new Error(
+        'Production forbids Floci endpoint; omit AWS_ENDPOINT_URL to use real AWS S3',
+      );
     }
   }
   return config;
