@@ -25,12 +25,20 @@ This recreates only the local shared stack's Call service using `docker-compose.
 
 1. Refresh the same ngrok app link in both browsers.
 2. Open the same group, go to Calls, select **Enable video for this call**, and start a **new** call. Old rooms may belong to the earlier local LiveKit server.
-3. Both users press **Join room**. Each should see `connected` and both participants.
-4. Click **Mic off** (accessible label: Enable microphone) and **Camera off** (Enable camera), then allow the browser permissions. Devices start off intentionally; joining alone does not turn them on.
+3. Starting a call connects the caller. The other member receives an **Incoming group call** popup and can **Answer call** or **Decline**. Answer connects directly; it does not require another Join room click.
+4. Starting or answering enables the microphone after browser permission. The camera stays off: click **Camera off** (Enable camera) to turn it on. Opening a room URL directly still offers a manual Join room button without automatically enabling devices.
 5. If the browser blocks sound autoplay, click **Enable sound**. Verify video and speech in both directions. Use headphones when testing two devices nearby to avoid feedback.
 6. Test mute, camera off, leave, rejoin and End for everyone.
 
 An audio-only call cannot publish a camera track. Start a video call to use video. The original room's server-issued permissions always take precedence over URL query parameters or later call-start choices.
+
+## Incoming alerts
+
+Keep Kokom open in a browser tab. Incoming notifications are checked every three seconds and verified against the live call history before showing a popup. History is ordered by creation time, then ID, so a new call remains on the first page even after many older calls. Alerts expire after 60 seconds; ended, expired, already-joined and dismissed calls do not ring. The popup has Answer, Decline and Silence ringing controls, keyboard focus handling, and a reduced-motion layout. Decline marks only the recipient's notification read and never ends the group's call.
+
+The ringtone is a locally generated, non-musical double beep. It stops when answered, declined, silenced, expired or when the call ends. A tab's first interaction unlocks sound where permitted; click **Enable call alerts** or **Enable ringing sound** if the browser blocks playback. Desktop notifications are optional and permission is requested only from the explicit Enable call alerts button. When supported and allowed, a background tab shows a desktop notification that brings the user back to Kokom.
+
+This is not a push-notification service: a closed browser cannot receive these alerts, and mobile browsers may suspend background tabs. No microphone is opened merely to play a ringtone or display an incoming call.
 
 ## Webhooks
 
@@ -51,4 +59,4 @@ Select the same API key used by the Call service as the webhook signing key. The
 
 References: [LiveKit ports](https://docs.livekit.io/transport/self-hosting/ports-firewall/), [Cloud firewall requirements](https://docs.livekit.io/deploy/admin/firewall/).
 
-Validated with two independent Chromium contexts using synthetic microphone/camera input: Cloud connection, both video tracks rendered, remote audio playing, mute, leave and end-for-everyone. The same flow passed through the public ngrok UI. The web build, 27 web tests and 8 Call service tests passed; signed webhooks accept valid payloads and reject tampering on both route aliases.
+Validated with two independent Chromium contexts using synthetic microphone/camera input: Cloud connection, both video tracks rendered, remote audio playing, mute, leave and end-for-everyone. The public ngrok browser test also checks repeated ringtone pulses, Decline without ending the call, one-click Answer with microphone enabled, and automatic popup/ringtone cancellation when the caller hangs up. The web build and 28 web tests passed. The earlier 8 Call service tests passed; signed webhooks accept valid payloads and reject tampering on both route aliases.

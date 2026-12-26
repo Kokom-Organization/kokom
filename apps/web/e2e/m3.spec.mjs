@@ -164,6 +164,16 @@ test('two independent browsers exchange real LiveKit audio/video and cleanly lea
     permissions: ['microphone', 'camera'],
     ...remoteOptions,
   });
+  await b.addInitScript(() => {
+    window.__ringStarts = 0;
+    const Audio = window.AudioContext;
+    window.AudioContext = class extends Audio {
+      createOscillator() {
+        window.__ringStarts++;
+        return super.createOscillator();
+      }
+    };
+  });
   const first = await a.newPage(),
     second = await b.newPage();
   const errors = [];
@@ -177,23 +187,51 @@ test('two independent browsers exchange real LiveKit audio/video and cleanly lea
     await expect(first).toHaveURL(/\/calls\/[^/?]+\?video=1$/);
     callId = new URL(first.url()).pathname.split('/').at(-1);
     await first.screenshot({ path: '../../.local/call-prejoin.png', fullPage: true });
-    await first.getByRole('button', { name: 'Join room' }).click();
     await expect(first.getByRole('status').filter({ hasText: /^connected$/ })).toBeVisible({
       timeout: 15000,
     });
     await expect(first.getByTestId('participant')).toHaveCount(1);
-    await first.getByRole('button', { name: 'Enable microphone' }).click();
+    await expect(first.getByRole('button', { name: 'Mute microphone' })).toBeVisible();
     await first.getByRole('button', { name: 'Enable camera', exact: true }).click();
     await login(second, bob, `/groups/${group.id}/calls`);
     await expect(second.getByText('Incoming group call', { exact: true })).toBeVisible({
       timeout: 15000,
     });
-    await second.getByRole('link', { name: 'Join call', exact: true }).first().click();
-    await second.getByRole('button', { name: 'Join room' }).click();
+    const popup = second.getByRole('dialog', { name: 'Incoming group call' });
+    await expect(popup).toBeVisible();
+    if (await popup.getByRole('button', { name: 'Enable ringing sound' }).isVisible())
+      await popup.getByRole('button', { name: 'Enable ringing sound' }).click();
+    await expect.poll(() => second.evaluate(() => window.__ringStarts)).toBeGreaterThan(0);
+    await expect(popup.getByRole('button', { name: 'Silence ringing' })).toBeEnabled();
+    const firstRing = await second.evaluate(() => window.__ringStarts);
+    await expect
+      .poll(() => second.evaluate(() => window.__ringStarts), { timeout: 5000 })
+      .toBeGreaterThan(firstRing);
+    await second.screenshot({ path: '../../.local/incoming-call.png', fullPage: true });
+    await popup.getByRole('button', { name: 'Decline', exact: true }).click();
+    await expect(popup).toHaveCount(0);
+    const silenced = await second.evaluate(() => window.__ringStarts);
+    await delay(3500);
+    expect(await second.evaluate(() => window.__ringStarts)).toBe(silenced);
+    await expect(popup).toHaveCount(0);
+    const declined = await api(`/api/groups/${group.id}/calls`, alice.accessToken);
+    expect(declined.items.find((c) => c.id === callId).status).not.toBe('ENDED');
+    await first.getByRole('button', { name: 'End for everyone' }).click();
+    await first.getByRole('button', { name: 'Confirm end call' }).click();
+    await first.goto(`/groups/${group.id}/calls`);
+    await first.getByRole('button', { name: 'Start call', exact: true }).click();
+    await expect(first).toHaveURL(/\/calls\/[^/?]+\?video=1$/);
+    callId = new URL(first.url()).pathname.split('/').at(-1);
+    await expect(first.getByRole('status').filter({ hasText: /^connected$/ })).toBeVisible({
+      timeout: 20000,
+    });
+    await first.getByRole('button', { name: 'Enable camera', exact: true }).click();
+    await expect(popup).toBeVisible({ timeout: 15000 });
+    await popup.getByRole('button', { name: 'Answer call', exact: true }).click();
     await expect(second.getByRole('status').filter({ hasText: /^connected$/ })).toBeVisible({
       timeout: 15000,
     });
-    await second.getByRole('button', { name: 'Enable microphone' }).click();
+    await expect(second.getByRole('button', { name: 'Mute microphone' })).toBeVisible();
     await second.getByRole('button', { name: 'Enable camera', exact: true }).click();
     for (const page of [first, second]) {
       await expect(page.getByTestId('participant')).toHaveCount(2);
@@ -234,6 +272,23 @@ test('two independent browsers exchange real LiveKit audio/video and cleanly lea
     await expect(first.getByRole('status').filter({ hasText: 'Call ended' })).toBeVisible();
     const history = await api(`/api/groups/${group.id}/calls`, alice.accessToken);
     expect(history.items.find((c) => c.id === callId)?.status).toBe('ENDED');
+    // An unanswered alert stops automatically when the caller hangs up.
+    await second.goto(`/groups/${group.id}`);
+    await second.locator('body').click({ position: { x: 10, y: 10 } });
+    await first.goto(`/groups/${group.id}/calls`);
+    await first.getByRole('button', { name: 'Start call', exact: true }).click();
+    await expect(first).toHaveURL(/\/calls\/[^/?]+\?video=1$/);
+    callId = new URL(first.url()).pathname.split('/').at(-1);
+    await expect(first.getByRole('status').filter({ hasText: /^connected$/ })).toBeVisible({
+      timeout: 20000,
+    });
+    await expect(popup).toBeVisible({ timeout: 15000 });
+    await first.getByRole('button', { name: 'End for everyone' }).click();
+    await first.getByRole('button', { name: 'Confirm end call' }).click();
+    await expect(popup).toHaveCount(0, { timeout: 10000 });
+    const hungUp = await second.evaluate(() => window.__ringStarts);
+    await delay(3000);
+    expect(await second.evaluate(() => window.__ringStarts)).toBe(hungUp);
     expect(errors).toEqual([]);
   } finally {
     await a.close();

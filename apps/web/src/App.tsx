@@ -55,6 +55,7 @@ import './m3.css';
 import './theme.css';
 import './features/chat/chat.css';
 import './features/calls/calls.css';
+import './features/calls/incoming.css';
 
 const REAL = import.meta.env.VITE_API_MODE !== 'fake';
 const GATEWAY =

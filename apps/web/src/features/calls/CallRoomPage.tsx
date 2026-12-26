@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ConnectionState, Room, RoomEvent, Track, type Participant } from 'livekit-client';
 import { useCallApi } from './context.tsx';
 import { useGroupApi } from '../groups/context.tsx';
@@ -57,6 +57,10 @@ function ParticipantTile({ participant, local }: { participant: Participant; loc
   );
 }
 export function CallRoomPage() {
+  const location = useLocation(),
+    navigate = useNavigate();
+  const autoJoinIntent = useRef(Boolean(location.state?.autoJoin)),
+    autoJoined = useRef(false);
   const { id: groupId = '', callId = '' } = useParams(),
     [search] = useSearchParams();
   const api = useCallApi(),
@@ -112,7 +116,7 @@ export function CallRoomPage() {
       if (mounted.current) setBusy(false);
     }
   }
-  async function join() {
+  async function join(enableMicrophone = false) {
     const prior = roomRef.current;
     prior?.removeAllListeners();
     await prior?.disconnect();
@@ -172,6 +176,14 @@ export function CallRoomPage() {
       }
       sync();
       setState(ConnectionState.Connected);
+      if (enableMicrophone) {
+        try {
+          await room.localParticipant.setMicrophoneEnabled(true);
+          sync();
+        } catch (error) {
+          if (mounted.current) setError(callErrorMessage(error));
+        }
+      }
     } catch (error) {
       room.removeAllListeners();
       await room.disconnect();
@@ -190,6 +202,18 @@ export function CallRoomPage() {
     await room?.disconnect();
     setParticipants([]);
   }
+  useEffect(() => {
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled || !autoJoinIntent.current || autoJoined.current || api.preview) return;
+      autoJoined.current = true;
+      navigate(location.pathname + location.search, { replace: true, state: null });
+      void action(() => join(true));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [callId, navigate]);
   const time = `${Math.floor(elapsed / 60)
     .toString()
     .padStart(2, '0')}:${(elapsed % 60).toString().padStart(2, '0')}`;
@@ -249,7 +273,11 @@ export function CallRoomPage() {
                     <Icon name={videoAllowed ? 'video' : 'call'} />
                     {busy ? 'Connecting…' : 'Join room'}
                   </button>
-                  <small>Join privately. Your microphone and camera start off.</small>
+                  <small>
+                    {autoJoinIntent.current
+                      ? 'Your microphone turns on after connecting. Your camera stays off.'
+                      : 'Join privately. Your microphone and camera start off.'}
+                  </small>
                 </>
               )}
               {ended && (
@@ -383,7 +411,9 @@ export function CallRoomPage() {
         </div>
         <p className="cr-toolbar-hint">
           {connected
-            ? 'You’re in. Enable your mic to say hello.'
+            ? local?.isMicrophoneEnabled
+              ? 'Microphone on. You’re ready to talk.'
+              : 'You’re in. Enable your mic to say hello.'
             : ended
               ? 'Thanks for being here.'
               : 'Your devices stay off until you enable them.'}

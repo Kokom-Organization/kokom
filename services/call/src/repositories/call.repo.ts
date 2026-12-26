@@ -142,7 +142,7 @@ export function createCallRepository(db: PrismaClient) {
     list: (groupId: string, page: Pagination) =>
       db.call.findMany({
         where: { groupId },
-        orderBy: { id: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: page.limit + 1,
         ...(page.cursor ? { cursor: { id: page.cursor }, skip: 1 } : {}),
         include: { participants: { orderBy: { joinedAt: 'asc' } } },

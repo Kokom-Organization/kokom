@@ -32,7 +32,9 @@ export function CallsPage() {
     mutationFn: () => api.start(id, video),
     onSuccess: (call) => {
       void client.invalidateQueries({ queryKey: key });
-      navigate(`/groups/${id}/calls/${call.callId}?video=${call.videoEnabled ? '1' : '0'}`);
+      navigate(`/groups/${id}/calls/${call.callId}?video=${call.videoEnabled ? '1' : '0'}`, {
+        state: { autoJoin: true },
+      });
     },
   });
   return (
@@ -41,8 +43,8 @@ export function CallsPage() {
       <p className="km-eyebrow">Stay connected</p>
       <h1>Group calls</h1>
       <p className="kg-muted">
-        Start a conversation or join an ongoing call. Microphone and camera stay off until you
-        enable them.
+        Start a conversation or answer your group. Your microphone turns on when you start or
+        answer; your camera stays off until you enable it.
       </p>
       <ErrorBanner error={history.error ?? start.error ?? rules.error} />
       <div className="kg-card cr-start-card">
@@ -96,6 +98,7 @@ export function CallsPage() {
                   <Link
                     className="kg-btn kg-btn-primary"
                     to={`/groups/${id}/calls/${c.id}?video=${c.videoEnabled ? '1' : '0'}`}
+                    state={{ autoJoin: true }}
                   >
                     Join call
                   </Link>
