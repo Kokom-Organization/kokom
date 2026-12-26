@@ -1,0 +1,9 @@
+# Use with docker-compose.yml and --env-file .local/livekit-cloud.env.
+# CALL_* variables keep local LiveKit's infrastructure keys separate.
+services:
+  call:
+    environment:
+      LIVEKIT_URL: ${CALL_LIVEKIT_URL:?Set CALL_LIVEKIT_URL in .local/livekit-cloud.env}
+      LIVEKIT_PUBLIC_URL: ${CALL_LIVEKIT_PUBLIC_URL:?Set CALL_LIVEKIT_PUBLIC_URL}
+      LIVEKIT_API_KEY: ${CALL_LIVEKIT_API_KEY:?Set CALL_LIVEKIT_API_KEY}
+      LIVEKIT_API_SECRET: ${CALL_LIVEKIT_API_SECRET:?Set CALL_LIVEKIT_API_SECRET}

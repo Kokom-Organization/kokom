@@ -5,7 +5,7 @@ export function callRoutes(controller: ReturnTypeController, auth: AuthVerifier)
   const router = express.Router();
   // Exact raw bytes must reach WebhookReceiver before any JSON parser.
   router.post(
-    '/webhooks/livekit',
+    ['/webhooks/livekit', '/api/calls/livekit/webhook'],
     express.text({ type: ['application/webhook+json', 'application/json'], limit: '256kb' }),
     controller.webhook,
   );

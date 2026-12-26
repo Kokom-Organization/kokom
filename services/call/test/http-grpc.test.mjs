@@ -103,8 +103,8 @@ test('all HTTP routes authenticate and delegate; raw signed webhooks reject tamp
   const signer = new AccessToken(config.LIVEKIT_API_KEY, config.LIVEKIT_API_SECRET, { ttl: 60 });
   signer.sha256 = createHash('sha256').update(raw).digest('base64');
   const signature = await signer.toJwt();
-  const webhook = (body) =>
-    fetch(base + '/webhooks/livekit', {
+  const webhook = (body, path = '/webhooks/livekit') =>
+    fetch(base + path, {
       method: 'POST',
       headers: { authorization: signature, 'Content-Type': 'application/webhook+json' },
       body,
@@ -112,6 +112,8 @@ test('all HTTP routes authenticate and delegate; raw signed webhooks reject tamp
   assert.equal((await webhook(raw)).status, 204);
   assert.equal(events[0].sessionSid, 'PA_test');
   assert.equal((await webhook(raw + ' ')).status, 401);
+  assert.equal((await webhook(raw, '/api/calls/livekit/webhook')).status, 204);
+  assert.equal((await webhook(raw + ' ', '/api/calls/livekit/webhook')).status, 401);
 });
 test('LiveKit grants enforce room, identity, duration and audio-only publishing', async () => {
   const media = createLiveKit(config);

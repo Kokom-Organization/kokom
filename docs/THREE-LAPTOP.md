@@ -10,6 +10,20 @@ Current development address book:
 
 ## M3 setup
 
+To let M1 and M2 open M3's UI, set `WEB_BIND_ADDR=0.0.0.0` in `gateway/.env`.
+Add `http://10.162.244.174:5173`, `http://10.162.244.48:5173` and
+`http://10.162.244.125:5173` to `GATEWAY_CORS_ORIGINS` alongside the localhost origins.
+Recreate `gateway` and `web`, then other laptops open **http://10.162.244.174:5173**.
+`localhost` always means the laptop running the browser. The shared Docker UI uses its
+own origin for API calls; a separately running Vite frontend must set
+`VITE_GATEWAY_URL=http://10.162.244.174:8080` and restart Vite.
+
+`INTERNAL (0)` at login means the browser did not receive an HTTP response. Check the
+failed request URL and browser console for connection, CORS, malformed URL or HTTPS/HTTP
+blocking errors. Check M1's `http://10.162.244.48:4001/health` from M3. Identity now
+requires `DATABASE_URL`; if it fails startup, configure PostgreSQL and run its migrations
+instead of registering the account again. See [data persistence](DATA-PERSISTENCE.md).
+
 The local `services/expense/.env`, `services/call/.env` and `gateway/.env`
 contain the current addresses and development credentials. Do not put the
 backslashes from escaped chat text into dotenv files. These are valid lines:

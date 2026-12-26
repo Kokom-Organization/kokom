@@ -54,6 +54,7 @@ import './features/location/location.css';
 import './m3.css';
 import './theme.css';
 import './features/chat/chat.css';
+import './features/calls/calls.css';
 
 const REAL = import.meta.env.VITE_API_MODE !== 'fake';
 const GATEWAY =
@@ -118,6 +119,8 @@ function AppRoutes({ userId, admin }: { userId: string; admin: boolean }) {
 }
 
 function Shell() {
+  const location = useLocation();
+  const inCall = /^\/groups\/[^/]+\/calls\/[^/]+\/?$/.test(location.pathname);
   const tokens = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const [demoUser, setDemoUser] = useState<string | null>(DUMMY_USERS[0].id);
   const fakeGroups = useMemo(() => createFakeGroupApi(), []);
@@ -241,7 +244,7 @@ function Shell() {
                           <AppRoutes userId={userId} admin={Boolean(admin)} />
                         </Suspense>
                       </main>
-                      {userId && <MobileDock />}
+                      {userId && !inCall && <MobileDock />}
                     </div>
                   </ChatContext.Provider>
                 </CallApiProvider>

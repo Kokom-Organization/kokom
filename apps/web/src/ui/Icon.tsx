@@ -12,8 +12,19 @@ export type IconName =
   | 'invite'
   | 'more'
   | 'spark'
-  | 'photo';
+  | 'photo'
+  | 'mic'
+  | 'micOff'
+  | 'video'
+  | 'videoOff'
+  | 'speaker';
 const paths: Record<IconName, string> = {
+  mic: 'M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zm-7 8v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8',
+  micOff:
+    'm3 3 18 18M9 9v3a3 3 0 0 0 5.1 2.1M9 5a3 3 0 0 1 6 0v4m-10 1v2a7 7 0 0 0 11.8 5M19 10v2M12 19v3m-4 0h8',
+  video: 'M3 5h12v14H3zm12 5 6-4v12l-6-4',
+  videoOff: 'm3 3 18 18M3 8v11h12v-4M8 5h7v5m0 0 6-4v12l-3-2',
+  speaker: 'M11 4 6 8H2v8h4l5 4zm4 4a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14',
   home: 'm3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zm5 11v-8h8v8',
   groups:
     'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8m8-7.87a4 4 0 0 1 0 7.75',

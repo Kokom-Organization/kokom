@@ -151,8 +151,19 @@ test('two independent browsers exchange real LiveKit audio/video and cleanly lea
   browser,
 }) => {
   const { alice, bob, group } = await fixtures();
-  const a = await browser.newContext({ permissions: ['microphone', 'camera'] });
-  const b = await browser.newContext({ permissions: ['microphone', 'camera'] });
+  const remoteOptions = process.env.WEB_BASE_URL?.includes('ngrok')
+    ? { extraHTTPHeaders: { 'ngrok-skip-browser-warning': '1' } }
+    : {};
+  const a = await browser.newContext({
+    baseURL: process.env.WEB_BASE_URL,
+    permissions: ['microphone', 'camera'],
+    ...remoteOptions,
+  });
+  const b = await browser.newContext({
+    baseURL: process.env.WEB_BASE_URL,
+    permissions: ['microphone', 'camera'],
+    ...remoteOptions,
+  });
   const first = await a.newPage(),
     second = await b.newPage();
   const errors = [];
@@ -165,6 +176,7 @@ test('two independent browsers exchange real LiveKit audio/video and cleanly lea
     await first.getByRole('button', { name: 'Start call', exact: true }).click();
     await expect(first).toHaveURL(/\/calls\/[^/?]+\?video=1$/);
     callId = new URL(first.url()).pathname.split('/').at(-1);
+    await first.screenshot({ path: '../../.local/call-prejoin.png', fullPage: true });
     await first.getByRole('button', { name: 'Join room' }).click();
     await expect(first.getByRole('status').filter({ hasText: /^connected$/ })).toBeVisible({
       timeout: 15000,
@@ -203,6 +215,16 @@ test('two independent browsers exchange real LiveKit audio/video and cleanly lea
         .toBeGreaterThan(0);
     }
     await first.getByRole('button', { name: 'Mute microphone' }).click();
+    await first.screenshot({ path: '../../.local/call-connected.png', fullPage: true });
+    await first.setViewportSize({ width: 390, height: 844 });
+    await expect(first.getByRole('navigation', { name: 'Mobile navigation' })).toHaveCount(0);
+    await expect(first.getByRole('button', { name: 'Enable microphone' })).toBeInViewport();
+    await expect(first.getByRole('button', { name: 'Turn camera off' })).toBeInViewport();
+    await expect(first.getByRole('button', { name: 'Leave call', exact: true })).toBeInViewport();
+    expect(
+      await first.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+    await first.screenshot({ path: '../../.local/call-mobile.png', fullPage: true });
     await expect(first.getByRole('button', { name: 'Enable microphone' })).toBeVisible();
     await second.getByRole('button', { name: 'Leave call', exact: true }).click();
     await expect(second.getByRole('status').filter({ hasText: 'Left call' })).toBeVisible();

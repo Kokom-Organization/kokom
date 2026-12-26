@@ -5,6 +5,7 @@ import { useCallApi } from './context.tsx';
 import { useGroupApi } from '../groups/context.tsx';
 import { useIdentityApi } from '../identity/context.tsx';
 import { ErrorBanner } from '../groups/components/ErrorBanner.tsx';
+import { Icon } from '../../ui/Icon.tsx';
 
 export function CallsPage() {
   const { id = '' } = useParams(),
@@ -13,7 +14,7 @@ export function CallsPage() {
     identity = useIdentityApi(),
     navigate = useNavigate(),
     client = useQueryClient();
-  const [video, setVideo] = useState(false);
+  const [video, setVideo] = useState(true);
   const userId = groups.getCurrentUser().id;
   const key = ['calls', id, userId];
   const history = useInfiniteQuery({
@@ -35,8 +36,8 @@ export function CallsPage() {
     },
   });
   return (
-    <section className="kg-page km-page">
-      <Link to={`/groups/${id}`}>← Group dashboard</Link>
+    <section className="kg-page km-page cr-lobby">
+      <Link to={`/groups/${id}`}>← Group chat</Link>
       <p className="km-eyebrow">Stay connected</p>
       <h1>Group calls</h1>
       <p className="kg-muted">
@@ -44,7 +45,12 @@ export function CallsPage() {
         enable them.
       </p>
       <ErrorBanner error={history.error ?? start.error ?? rules.error} />
-      <div className="kg-card">
+      <div className="kg-card cr-start-card">
+        <div className="cr-start-icon">
+          <Icon name={video ? 'video' : 'call'} size={32} />
+        </div>
+        <h2>{video ? 'A face-to-face catch-up.' : 'Let’s hear your voice.'}</h2>
+        <p>Bring your group together, wherever everyone happens to be.</p>
         <div className="kg-row-between">
           <label className="km-check">
             <input type="checkbox" checked={video} onChange={(e) => setVideo(e.target.checked)} />
@@ -67,7 +73,7 @@ export function CallsPage() {
           </p>
         )}
       </div>
-      <div className="kg-card">
+      <div className="kg-card cr-history-card">
         <h2>Call history</h2>
         {history.isPending && <p role="status">Loading calls…</p>}
         {history.data?.pages[0].items.length === 0 && <p>No calls yet.</p>}

@@ -5,7 +5,7 @@ export function createLiveKit(config: Config) {
     config.LIVEKIT_URL,
     config.LIVEKIT_API_KEY,
     config.LIVEKIT_API_SECRET,
-    { requestTimeout: 2 },
+    { requestTimeout: 10 },
   );
   const receiver = new WebhookReceiver(config.LIVEKIT_API_KEY, config.LIVEKIT_API_SECRET);
   return {

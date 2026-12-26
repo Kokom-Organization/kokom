@@ -128,7 +128,7 @@ services:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
-    ports: ['127.0.0.1:5173:8081']
+    ports: ['${WEB_BIND_ADDR:-127.0.0.1}:${WEB_PORT:-5173}:8081']
     depends_on:
       gateway:
         condition: service_healthy
