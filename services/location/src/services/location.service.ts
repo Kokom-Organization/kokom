@@ -1,4 +1,4 @@
-import { locationChannel } from '../cache/valkey.ts';
+import { locationChannel, locationThrottleKey } from '../cache/valkey.ts';
 import type { LocationCache } from '../cache/valkey.ts';
 import type { GroupClient } from '../clients/group.client.ts';
 import { AppError } from '../http/errors.ts';
@@ -166,10 +166,22 @@ export function createLocationService(
         );
       }
 
-      const throttleKey = `${input.groupId}:${input.userId}`;
-      const previous = lastUpdateByUserGroup.get(throttleKey) ?? 0;
-      if (throttleMs > 0 && currentMs - previous < throttleMs) {
-        throw new AppError('RATE_LIMITED', 'Position updates are limited to once per second');
+      const throttleKey = locationThrottleKey(input.groupId, input.userId);
+      let usedValkeyThrottle = false;
+      if (throttleMs > 0) {
+        const acquired = await cache.acquireThrottle(throttleKey, throttleMs).catch(() => null);
+        if (acquired === false) {
+          throw new AppError('RATE_LIMITED', 'Position updates are limited to once per second');
+        }
+        if (acquired === true) {
+          usedValkeyThrottle = true;
+        } else {
+          // Fallback only when Valkey is unreachable (e.g., offline dev or unit tests).
+          const previous = lastUpdateByUserGroup.get(throttleKey) ?? 0;
+          if (currentMs - previous < throttleMs) {
+            throw new AppError('RATE_LIMITED', 'Position updates are limited to once per second');
+          }
+        }
       }
 
       const updated = await repo.updateSharePosition(
@@ -180,9 +192,12 @@ export function createLocationService(
         now,
       );
       if (!updated) {
+        if (usedValkeyThrottle) await cache.del(throttleKey).catch(() => undefined);
         throw new AppError('RULE_VIOLATION', 'Location sharing session is no longer active');
       }
-      lastUpdateByUserGroup.set(throttleKey, currentMs);
+      if (!usedValkeyThrottle) {
+        lastUpdateByUserGroup.set(throttleKey, currentMs);
+      }
 
       await emitEvent({
         type: 'POSITION',
