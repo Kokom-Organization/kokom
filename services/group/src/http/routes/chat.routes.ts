@@ -19,15 +19,33 @@ export function createChatRoutes(chat: ChatService, auth: AuthVerifier) {
       .object({
         before: uuid.optional(),
         limit: z.coerce.number().int().min(1).max(100).default(30),
+        kind: z.enum(['TEXT', 'VOICE', 'PHOTO', 'EXPENSE', 'EVENT', 'LOCATION']).optional(),
       })
       .parse(request.query);
-    response.json(await chat.list(groupId, request.user!, query.before, query.limit));
+    response.json(await chat.list(groupId, request.user!, query.before, query.limit, query.kind));
   });
   router.post('/api/groups/:id/messages', authenticated, async (request, response) => {
     const input = z
       .object({ clientMessageId: uuid, text: z.string().min(1).max(4000) })
       .parse(request.body);
     const result = await chat.text(
+      uuid.parse(request.params.id),
+      request.user!,
+      request.get('authorization')!,
+      input,
+    );
+    response.status(result.replay ? 200 : 201).json(result.message);
+  });
+  router.post('/api/groups/:id/messages/shared', authenticated, async (request, response) => {
+    const input = z
+      .object({
+        clientMessageId: uuid,
+        kind: z.enum(['PHOTO', 'EXPENSE', 'EVENT', 'LOCATION']),
+        id: uuid,
+      })
+      .strict()
+      .parse(request.body);
+    const result = await chat.shared(
       uuid.parse(request.params.id),
       request.user!,
       request.get('authorization')!,

@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useGroupApi } from '../groups/context.tsx';
 import { useIdentityApi } from '../identity/context.tsx';
 import { ErrorBanner } from '../groups/components/ErrorBanner.tsx';
@@ -10,7 +10,9 @@ import { SettlementForm } from './SettlementForm.tsx';
 import { money } from './money.ts';
 import type { Expense } from './types.ts';
 
-export function ExpensesPage() {
+export function ExpensesPage({ embedded = false }: { embedded?: boolean }) {
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
   const { id = '' } = useParams();
   const api = useExpenseApi(),
     groups = useGroupApi(),
@@ -18,7 +20,7 @@ export function ExpensesPage() {
     client = useQueryClient();
   const userId = groups.getCurrentUser().id;
   const [editing, setEditing] = useState<Expense | 'new' | null>(null);
-  const [detailId, setDetailId] = useState<string | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(params.get('expense'));
   const [deleting, setDeleting] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -49,6 +51,9 @@ export function ExpensesPage() {
     queryKey: ['group', id, userId],
     queryFn: () => groups.getGroup(id),
     retry: false,
+    // The profile wrapper already attempted this read. Former members can read
+    // finances, but retrying its denied profile on each mount loops the wrapper.
+    retryOnMount: false,
   });
   const members = useQuery({
     queryKey: ['expense-members', id, userId],
@@ -95,11 +100,11 @@ export function ExpensesPage() {
   }
   return (
     <section className="kg-page km-page">
-      <Link to={`/groups/${id}`}>← Group dashboard</Link>
+      {!embedded && <Link to={`/groups/${id}`}>← Group dashboard</Link>}
       <div className="kg-row-between">
         <div>
-          <p className="km-eyebrow">{group.data?.name ?? 'Group finances'}</p>
-          <h1>Expenses & balances</h1>
+          {!embedded && <p className="km-eyebrow">{group.data?.name ?? 'Group finances'}</p>}
+          {embedded ? <h2>Expenses &amp; balances</h2> : <h1>Expenses &amp; balances</h1>}
           <p className="kg-muted">
             Amounts use the group’s agreed currency. Recording a settlement tracks a payment you
             have already made.
@@ -108,7 +113,7 @@ export function ExpensesPage() {
         <button
           className="kg-btn kg-btn-primary"
           disabled={!writable || editing !== null}
-          onClick={() => setEditing('new')}
+          onClick={() => (embedded ? navigate(`/groups/${id}?attach=expense`) : setEditing('new'))}
         >
           Add expense
         </button>

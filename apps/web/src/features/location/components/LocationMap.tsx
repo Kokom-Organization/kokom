@@ -2,11 +2,11 @@ import { useEffect } from 'react';
 import { CircleMarker, MapContainer, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import type { MemberPosition, Pin } from '../types.ts';
 
-function MapCenterSync({ center }: { center: [number, number] }) {
+function MapCenterSync({ center, overview }: { center: [number, number]; overview: boolean }) {
   const map = useMap();
   useEffect(() => {
-    map.setView(center, map.getZoom());
-  }, [center[0], center[1], map]);
+    map.setView(center, overview ? 5 : 14);
+  }, [center[0], center[1], overview, map]);
   return null;
 }
 
@@ -31,6 +31,7 @@ function MapClickHandler({
 
 export interface LocationMapProps {
   center: [number, number];
+  overview?: boolean;
   currentUserId: string;
   userNames: Record<string, string>;
   positions: MemberPosition[];
@@ -42,6 +43,7 @@ export interface LocationMapProps {
 
 export function LocationMap({
   center,
+  overview = false,
   currentUserId,
   userNames,
   positions,
@@ -53,7 +55,7 @@ export function LocationMap({
   return (
     <div className={`kl-map-frame ${pinDropMode ? 'kl-map-pin-mode' : ''}`}>
       <MapContainer center={center} zoom={14} className="kl-map-canvas" scrollWheelZoom>
-        <MapCenterSync center={center} />
+        <MapCenterSync center={center} overview={overview} />
         <MapClickHandler enabled={pinDropMode} onPick={onMapPick} />
         <TileLayer
           attribution="&copy; OpenStreetMap contributors"

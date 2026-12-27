@@ -1,4 +1,9 @@
 export type IconName =
+  | 'attach'
+  | 'camera'
+  | 'back'
+  | 'chat'
+  | 'calendar'
   | 'home'
   | 'groups'
   | 'call'
@@ -19,6 +24,11 @@ export type IconName =
   | 'videoOff'
   | 'speaker';
 const paths: Record<IconName, string> = {
+  attach: 'm21 11-8.5 8.5a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.8-2.8L15 6',
+  camera: 'M3 6h4l2-3h6l2 3h4v15H3zm13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+  back: 'M19 12H5m6-6-6 6 6 6',
+  chat: 'M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l-2 2V11.5a9.5 9.5 0 0 1 19 0M7 9h9m-9 5h6',
+  calendar: 'M4 5h16v16H4zm0 5h16M8 2v6m8-6v6M8 14h2m4 0h2m-8 4h2',
   mic: 'M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zm-7 8v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8',
   micOff:
     'm3 3 18 18M9 9v3a3 3 0 0 0 5.1 2.1M9 5a3 3 0 0 1 6 0v4m-10 1v2a7 7 0 0 0 11.8 5M19 10v2M12 19v3m-4 0h8',

@@ -119,9 +119,11 @@ model ChatMessage {
   voiceDurationMs Int? @map("voice_duration_ms")
   voiceSizeBytes Int? @map("voice_size_bytes")
   fingerprint String
+  sharedData Json? @map("shared_data")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   group Group @relation(fields: [groupId], references: [id], onDelete: Restrict)
   @@unique([groupId, senderId, clientMessageId])
   @@index([groupId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([groupId, kind, createdAt(sort: Desc), id(sort: Desc)])
   @@map("chat_messages")
 }

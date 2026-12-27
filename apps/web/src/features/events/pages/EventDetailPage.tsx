@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useGroupApi } from '../../groups/context.tsx';
 import { ErrorBanner } from '../../groups/components/ErrorBanner.tsx';
+import { ConfirmAction } from '../../groups/components/ConfirmAction.tsx';
 import { CallGroupButton } from '../components/CallGroupButton.tsx';
 import { RsvpCards } from '../components/RsvpCards.tsx';
 import { useEventApi } from '../context.tsx';
@@ -14,6 +15,8 @@ export function EventDetailPage() {
   const queryClient = useQueryClient();
   const user = groupApi.getCurrentUser();
 
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [startsAt, setStartsAt] = useState('');
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState('');
   const [place, setPlace] = useState('');
@@ -29,7 +32,8 @@ export function EventDetailPage() {
   const updateMutation = useMutation({
     mutationFn: () =>
       eventApi.updateEvent(eventId, {
-        title,
+        title: title.trim(),
+        startsAt: new Date(startsAt).toISOString(),
         place: place.trim() || null,
         description: description.trim() || null,
       }),
@@ -44,7 +48,8 @@ export function EventDetailPage() {
   const cancelMutation = useMutation({
     mutationFn: () => eventApi.cancelEvent(eventId),
     onSuccess: () => {
-      setNotice('Event canceled. Group members would be notified via GroupService.NotifyMembers.');
+      setConfirmCancel(false);
+      setNotice('Event canceled.');
       void queryClient.invalidateQueries({ queryKey: ['event', eventId] });
       void queryClient.invalidateQueries({ queryKey: ['events'] });
     },
@@ -73,6 +78,10 @@ export function EventDetailPage() {
   const isCreator = event.createdBy === user.id;
 
   function openEdit() {
+    const date = new Date(event.startsAt);
+    setStartsAt(
+      new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16),
+    );
     setTitle(event.title);
     setPlace(event.place ?? '');
     setDescription(event.description ?? '');
@@ -111,7 +120,7 @@ export function EventDetailPage() {
               type="button"
               className="kg-btn kg-btn-danger"
               disabled={cancelMutation.isPending}
-              onClick={() => cancelMutation.mutate()}
+              onClick={() => setConfirmCancel(true)}
             >
               {cancelMutation.isPending ? 'Canceling...' : 'Cancel Event'}
             </button>
@@ -133,6 +142,15 @@ export function EventDetailPage() {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               required
+            />
+          </label>
+          <label className="kg-field">
+            <span>Date &amp; time</span>
+            <input
+              type="datetime-local"
+              required
+              value={startsAt}
+              onChange={(e) => setStartsAt(e.target.value)}
             />
           </label>
           <label className="kg-field">
@@ -179,6 +197,19 @@ export function EventDetailPage() {
         )
       )}
 
+      {confirmCancel && (
+        <ConfirmAction
+          title="Cancel this event?"
+          label="Cancel event"
+          pending={cancelMutation.isPending}
+          onClose={() => setConfirmCancel(false)}
+          onConfirm={() =>
+            cancelMutation.mutate(undefined, { onError: () => setConfirmCancel(false) })
+          }
+        >
+          The event will stay visible as canceled and members can no longer RSVP.
+        </ConfirmAction>
+      )}
       <div className="ke-detail-stack kg-mt">
         <CallGroupButton eventId={event.id} disabled={Boolean(event.canceledAt)} />
         <RsvpCards eventId={event.id} disabled={Boolean(event.canceledAt)} />

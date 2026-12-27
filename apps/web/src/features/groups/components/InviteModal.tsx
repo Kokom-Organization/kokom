@@ -21,6 +21,7 @@ export function InviteModal({
   const [expiresHours, setExpiresHours] = useState(48);
   const [maxUses, setMaxUses] = useState(5);
   const [createdInvite, setCreatedInvite] = useState<Invite | null>(null);
+  const [copyError, setCopyError] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const createMutation = useMutation({
@@ -56,8 +57,10 @@ export function InviteModal({
     try {
       await navigator.clipboard.writeText(fullUrl);
       setCopied(true);
+      setCopyError(false);
     } catch {
       setCopied(false);
+      setCopyError(true);
     }
   }
 
@@ -73,6 +76,9 @@ export function InviteModal({
 
         <ErrorBanner error={createMutation.error} onDismiss={() => createMutation.reset()} />
 
+        <p className="kg-muted">
+          Create a link and share it with your friend. They can open it and join after signing in.
+        </p>
         <form className="kg-form" onSubmit={handleSubmit}>
           <label className="kg-field">
             <span>Email (optional)</span>
@@ -128,7 +134,16 @@ export function InviteModal({
         {createdInvite && (
           <div className="kg-alert kg-alert-success">
             <div>
-              <strong>Invite created!</strong> Token: <code>{createdInvite.token}</code>
+              <strong>Your invite link is ready</strong>
+              <label className="kg-field kg-mt-sm">
+                <span>Invite link</span>
+                <input
+                  readOnly
+                  value={`${window.location.origin}${invitePath(createdInvite.token)}`}
+                  onFocus={(e) => e.target.select()}
+                />
+              </label>
+              {copyError && <p role="status">Select the link above and copy it manually.</p>}
               <div className="kg-row kg-mt-sm">
                 <button
                   type="button"
@@ -146,7 +161,7 @@ export function InviteModal({
         )}
 
         <div className="kg-mt">
-          <h3>Existing invites ({existingInvites.length})</h3>
+          <h3>Links created in this session ({existingInvites.length})</h3>
           {existingInvites.length === 0 ? (
             <p className="kg-muted">No invites yet.</p>
           ) : (

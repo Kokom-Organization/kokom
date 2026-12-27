@@ -1,129 +1,72 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useGroupApi } from '../context.tsx';
-import { makeSvgPhoto } from '../dummy-data.ts';
+import { uploadPhoto } from '../photo-upload.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
 
 export function PhotoUploadForm({ groupId }: { groupId: string }) {
   const api = useGroupApi();
   const queryClient = useQueryClient();
-  const rules = api.getRules();
-
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | undefined>();
-  const [sampleName, setSampleName] = useState('Beach Sunset');
-  const [sampleSizeMb, setSampleSizeMb] = useState(2);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
-
-  const uploadMutation = useMutation({
-    mutationFn: async (input: { mimeType: string; sizeBytes: number; previewUrl?: string }) => {
-      // Mirrors the real 2-step flow: presigned upload-url -> upload to MinIO -> confirm photo.
-      const { objectKey } = await api.requestPhotoUploadUrl(groupId, input);
-      return api.confirmPhoto(groupId, {
-        objectKey,
-        mimeType: input.mimeType,
-        sizeBytes: input.sizeBytes,
-        previewUrl: input.previewUrl,
-      });
-    },
-    onSuccess: (photo) => {
-      setSelectedFile(null);
-      setPreviewUrl(undefined);
-      setStatusMessage(
-        `Uploaded (${(photo.sizeBytes / 1024 / 1024).toFixed(2)} MB). Thumbnail queued (dummy).`,
-      );
+  const input = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState('');
+  const [notice, setNotice] = useState('');
+  useEffect(() => {
+    if (!file) {
+      setPreview('');
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  const upload = useMutation({
+    mutationFn: (selected: File) => uploadPhoto(api, groupId, selected),
+    onSuccess: () => {
+      setFile(null);
+      if (input.current) input.current.value = '';
+      setNotice('Photo added to your album.');
       void queryClient.invalidateQueries({ queryKey: ['photos', groupId] });
-      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
   });
-
-  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
-    setStatusMessage(null);
-    const file = event.target.files?.[0] ?? null;
-    setSelectedFile(file);
-    if (!file) {
-      setPreviewUrl(undefined);
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setPreviewUrl(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
-  }
-
-  function handleSubmit(event: FormEvent) {
+  function submit(event: FormEvent) {
     event.preventDefault();
-    setStatusMessage(null);
-    if (selectedFile) {
-      uploadMutation.mutate({
-        mimeType: selectedFile.type || 'image/jpeg',
-        sizeBytes: selectedFile.size,
-        previewUrl,
-      });
-      return;
+    if (file) {
+      setNotice('');
+      upload.mutate(file);
     }
-    // Convenient dummy upload without picking a file (also lets testers enter 11 MB to test limit).
-    uploadMutation.mutate({
-      mimeType: 'image/jpeg',
-      sizeBytes: Math.round(sampleSizeMb * 1_048_576),
-      previewUrl: makeSvgPhoto(sampleName.trim() || 'Dummy Photo', '#2563eb', '#14b8a6'),
-    });
   }
-
   return (
-    <form className="kg-card kg-form" onSubmit={handleSubmit}>
-      <h3>Upload photo</h3>
+    <form className="kg-card kg-form" onSubmit={submit} aria-label="Upload photo">
+      <h2>Add a photo</h2>
       <p className="kg-muted kg-small">
-        Rules: JPEG/PNG/WebP only • Max {(rules['media.maxImageBytes'] / 1024 / 1024).toFixed(0)} MB
-        per image • Max {(rules['media.maxGroupStorageBytes'] / 1024 / 1024 / 1024).toFixed(0)} GB
-        per group.
+        Choose a JPEG, PNG or WebP, up to{' '}
+        {(api.getRules()['media.maxImageBytes'] / 1048576).toFixed(0)} MB. Only your group can view
+        it.
       </p>
-
-      {!rules['feature.images'] && (
-        <div className="kg-alert kg-alert-warn">
-          <strong>FEATURE_DISABLED:</strong> Photo uploads are currently turned off by admin rule{' '}
-          <code>feature.images</code>.
-        </div>
+      <ErrorBanner error={upload.error} onDismiss={() => upload.reset()} />
+      {notice && (
+        <p className="kg-alert kg-alert-success" role="status">
+          {notice}
+        </p>
       )}
-
-      <ErrorBanner error={uploadMutation.error} onDismiss={() => uploadMutation.reset()} />
-      {statusMessage && <div className="kg-alert kg-alert-success">{statusMessage}</div>}
-
       <label className="kg-field">
-        <span>Choose an image file (optional in dummy mode)</span>
-        <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleFileChange} />
+        <span>Choose photo</span>
+        <input
+          ref={input}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          disabled={upload.isPending}
+          onChange={(e) => {
+            setFile(e.target.files?.[0] ?? null);
+            setNotice('');
+            upload.reset();
+          }}
+        />
       </label>
-
-      {previewUrl && <img src={previewUrl} alt="Selected preview" className="kg-upload-preview" />}
-
-      {!selectedFile && (
-        <div className="kg-grid-2">
-          <label className="kg-field">
-            <span>Dummy photo label</span>
-            <input
-              type="text"
-              value={sampleName}
-              onChange={(event) => setSampleName(event.target.value)}
-            />
-          </label>
-          <label className="kg-field">
-            <span>Simulated size (MB) — try 11 to test limit</span>
-            <input
-              type="number"
-              min={0.1}
-              step={0.5}
-              value={sampleSizeMb}
-              onChange={(event) => setSampleSizeMb(Number(event.target.value))}
-            />
-          </label>
-        </div>
-      )}
-
-      <button type="submit" className="kg-btn kg-btn-primary" disabled={uploadMutation.isPending}>
-        {uploadMutation.isPending ? 'Uploading...' : 'Request URL & Upload'}
+      {preview && <img src={preview} alt="Selected photo" className="kg-upload-preview" />}
+      <button type="submit" className="kg-btn kg-btn-primary" disabled={!file || upload.isPending}>
+        {upload.isPending ? 'Uploading photo...' : 'Upload photo'}
       </button>
     </form>
   );

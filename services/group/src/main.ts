@@ -20,6 +20,7 @@ import { createNotificationService } from './services/notification.service.ts';
 import { createPhotoService } from './services/photo.service.ts';
 import { createChatRepository } from './repositories/chat.repo.ts';
 import { createChatService } from './services/chat.service.ts';
+import { createSharedItemResolver } from './clients/shared-items.client.ts';
 import {
   createPhotoThumbnailSystem,
   type PhotoThumbnailDispatcher,
@@ -133,6 +134,11 @@ async function bootstrap() {
     repo: createChatRepository(prisma),
     groups: groupRepo,
     identity: identityClient,
+    photos: photoRepo,
+    resolveShared: createSharedItemResolver({
+      expenseUrl: config.EXPENSE_HTTP_URL,
+      eventUrl: config.EVENT_HTTP_URL,
+    }),
   });
 
   // 6. Start Express HTTP server (port 4003).

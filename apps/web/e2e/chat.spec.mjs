@@ -151,14 +151,15 @@ test('two members exchange live text and recorded voice, reload, retry and prese
     await expect(page.getByRole('button', { name: /Play voice note/ })).toBeVisible();
     await page.screenshot({ path: '../../.local/group-chat-desktop.png', fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.getByRole('navigation', { name: 'Quick group features' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Open group details', exact: true })).toBeVisible();
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
     await page.screenshot({ path: '../../.local/group-chat-mobile.png', fullPage: true });
-    await page.getByRole('link', { name: 'Details', exact: true }).click();
-    await expect(page.getByRole('link', { name: 'Open Chat', exact: true })).toBeVisible();
-    await page.getByRole('link', { name: 'Open Chat', exact: true }).click();
+    await page.getByRole('link', { name: 'Open group details', exact: true }).click();
+    await expect(page.getByRole('navigation', { name: 'Group sections' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Our little circle');
+    await page.getByRole('link', { name: 'Back to chat', exact: true }).click();
     await api(`/api${path}/leave`, bob.accessToken, 'POST', undefined, 204);
     await expect(bobPage.getByText('You no longer have access to this chat.')).toBeVisible({
       timeout: 15000,

@@ -5,6 +5,17 @@ import { AppError } from '../adapters/common.ts';
 import type { GroupRepository } from '../repositories/group.repo.ts';
 import type { ChatRecord, ChatRepository } from '../repositories/chat.repo.ts';
 import type { IdentityClient } from '../clients/identity.client.ts';
+import type { PhotoRepository } from '../repositories/photo.repo.ts';
+
+export type SharedKind = 'PHOTO' | 'EXPENSE' | 'EVENT' | 'LOCATION';
+export type SharedItem = {
+  id: string;
+  title: string;
+  mimeType?: string;
+  sizeBytes?: number;
+  totalCents?: number;
+  startsAt?: string;
+};
 
 export const MAX_VOICE_BYTES = 1000000;
 export const MAX_VOICE_DURATION_MS = 120000;
@@ -18,6 +29,7 @@ function publicMessage(row: ChatRecord) {
     clientMessageId: row.clientMessageId,
     type: row.kind,
     text: row.text,
+    shared: row.sharedData ?? null,
     createdAt: row.createdAt.toISOString(),
     voice:
       row.kind === 'VOICE'
@@ -33,6 +45,13 @@ export function createChatService(deps: {
   repo: ChatRepository;
   groups: Pick<GroupRepository, 'findGroupById' | 'findMembership'>;
   identity: Pick<IdentityClient, 'getUser'>;
+  photos?: Pick<PhotoRepository, 'findById'>;
+  resolveShared?: (
+    kind: 'EXPENSE' | 'EVENT',
+    id: string,
+    groupId: string,
+    authorization: string,
+  ) => Promise<SharedItem>;
 }) {
   const streams = new Set<() => void>();
   async function authorize(groupId: string, userId: string, write = false) {
@@ -50,9 +69,15 @@ export function createChatService(deps: {
   }
   return {
     authorize,
-    async list(groupId: string, user: AuthenticatedUser, before?: string, limit = 30) {
+    async list(
+      groupId: string,
+      user: AuthenticatedUser,
+      before?: string,
+      limit = 30,
+      kind?: string,
+    ) {
       await authorize(groupId, user.id);
-      const rows = await deps.repo.list(groupId, before, limit);
+      const rows = await deps.repo.list(groupId, before, limit, kind);
       return {
         items: rows.slice(0, limit).map(publicMessage),
         nextCursor: rows.length > limit ? rows[limit - 1].id : null,
@@ -128,6 +153,46 @@ export function createChatService(deps: {
         voiceDurationMs: input.durationMs,
         voiceSizeBytes: input.data.length,
         fingerprint,
+      });
+      return { message: publicMessage(result.record), replay: result.replay };
+    },
+    async shared(
+      groupId: string,
+      user: AuthenticatedUser,
+      authorization: string,
+      input: { clientMessageId: string; kind: SharedKind; id: string },
+    ) {
+      await authorize(groupId, user.id, true);
+      let data: SharedItem;
+      if (input.kind === 'PHOTO') {
+        const photo = await deps.photos?.findById(input.id);
+        if (!photo || photo.deletedAt || photo.groupId !== groupId)
+          throw new AppError('NOT_FOUND', 'Photo not found in this group');
+        data = {
+          id: photo.id,
+          title: 'Photo',
+          mimeType: photo.mimeType,
+          sizeBytes: photo.sizeBytes,
+        };
+      } else if (input.kind === 'LOCATION') {
+        if (input.id !== groupId)
+          throw new AppError('VALIDATION_FAILED', 'Location must belong to this group');
+        // Coordinates stay in expiring Location storage, never in permanent chat history.
+        data = { id: groupId, title: 'Live location' };
+      } else {
+        if (!deps.resolveShared) throw new AppError('INTERNAL', 'Shared items are not configured');
+        data = await deps.resolveShared(input.kind, input.id, groupId, authorization);
+      }
+      const result = await deps.repo.create({
+        groupId,
+        senderId: user.id,
+        senderName: await sender(user, authorization),
+        clientMessageId: input.clientMessageId,
+        kind: input.kind,
+        sharedData: data,
+        fingerprint: createHash('sha256')
+          .update(JSON.stringify([input.kind, input.id]))
+          .digest('hex'),
       });
       return { message: publicMessage(result.record), replay: result.replay };
     },

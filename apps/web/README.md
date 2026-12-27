@@ -59,6 +59,46 @@ Before `pnpm stack:down`, stop this optional layer with the same Compose files
 and `stop web`. This local HTTP container still needs M4's HTTPS ingress for a
 real deployment and browser device access outside localhost.
 
+## Group tools
+
+Tap the group name in chat to open its profile and the Members, Media, Expenses,
+Events, Location and Settings tabs. The mobile group screens use their own back-to-chat
+navigation. Member management actions live in each member's menu; rename and
+leave controls live under Settings. Existing `/overview` links open Members.
+
+The chat paperclip opens Photos, Camera, Voice note, Shared expense, Event and
+Location. New photos, expenses and events are shared from chat; the group profile
+has Media and Expenses history tabs. Media reads the complete paginated chat
+history, with separate photo and voice-note views, and survives reloads for all
+current members. Each shared photo references its private stored object rather
+than uploading another copy. Failed sends retain the uploaded photo and retry key.
+Earlier standalone album photos remain available through the Media screen's
+"View earlier album photos" link.
+
+Expense and event cards store server-validated item references and the details at
+the time they were shared. Their links open the saved group records. Location
+cards store a group-map reference; coordinates remain in expiring Location data.
+Location management opens from chat, while the profile map shows current sharing
+and meeting pins. Eligible former members retain their direct financial-history
+access even though they can no longer open the group profile or chat.
+
+Events include upcoming/past filters, editable dates and saved RSVP feedback.
+Members supports name search, shareable invite links, and confirmations before
+removing a member, transferring ownership, or leaving a group.
+
+Photos upload the selected image before confirming it with Group. The Docker
+web layer proxies the default private Floci bucket through `/_storage/kokom-photos/`,
+preserving the signed upstream Host, path and query. This avoids browser CORS,
+loopback DNS and mixed-content problems on shared HTTPS previews. The proxy adds
+no storage credentials: unsigned object requests remain denied. External S3
+URLs are used directly and need their own browser CORS configuration.
+
+Location sharing uses browser GPS after the user starts sharing and grants
+permission. Use localhost or HTTPS. Updates run while the map is mounted; the
+last position remains until expiry or Stop sharing clears it. Sharing windows
+are kept separately for each user and group in session storage so reloads can
+resume updates. Other members and meeting pins refresh every 10 seconds.
+
 ## Verification
 
 ```powershell

@@ -21,6 +21,7 @@ import { createNotificationRoutes } from './http/routes/notification.routes.ts';
 import { createPhotoRoutes } from './http/routes/photo.routes.ts';
 import { createChatRoutes } from './http/routes/chat.routes.ts';
 import type { ChatService } from './services/chat.service.ts';
+import { createRateLimitKey } from './adapters/rate-limit-key.ts';
 
 export type AppDependencies = {
   serviceName: string;
@@ -48,6 +49,7 @@ export function createApp(deps: AppDependencies) {
       rateLimit({
         windowMs: 60_000,
         limit: 120,
+        keyGenerator: createRateLimitKey(deps.auth),
         standardHeaders: true,
         legacyHeaders: false,
         handler: (_request, _response, next) => {

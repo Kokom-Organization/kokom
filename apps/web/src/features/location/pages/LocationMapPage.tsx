@@ -1,363 +1,428 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { DUMMY_GROUP_IDS } from '../../groups/dummy-data.ts';
 import { useGroupApi } from '../../groups/context.tsx';
 import { LocationErrorBanner } from '../components/LocationErrorBanner.tsx';
 import { LocationMap } from '../components/LocationMap.tsx';
 import { useLocationApi } from '../context.tsx';
-import { DEFAULT_MAP_CENTER } from '../dummy-data.ts';
 
-export function LocationMapPage({ currentUserId }: { currentUserId: string }) {
-  const { id } = useParams();
-  const groupId = id ?? DUMMY_GROUP_IDS.goaTrip;
-  const center = DEFAULT_MAP_CENTER[groupId] ?? [15.5494, 73.7535];
+function getPosition(): Promise<GeolocationPosition> {
+  return new Promise((resolve, reject) => {
+    if (!window.isSecureContext || !navigator.geolocation) {
+      reject(new Error('Location needs a secure connection. Open this app on localhost or HTTPS.'));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      resolve,
+      () =>
+        reject(
+          new Error(
+            'Could not get your location. Allow location access in your browser and try again.',
+          ),
+        ),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 },
+    );
+  });
+}
 
+export function LocationMapPage({
+  currentUserId,
+  embedded = false,
+  readOnly = false,
+}: {
+  currentUserId: string;
+  embedded?: boolean;
+  readOnly?: boolean;
+}) {
+  const { id: groupId = '' } = useParams();
   const api = useLocationApi();
   const groups = useGroupApi();
-  const members = useQuery({
-    queryKey: ['members', groupId, currentUserId],
-    queryFn: () => groups.listMembers(groupId, undefined, 100),
-  });
-  const userNames: Record<string, string> = Object.fromEntries(
-    (members.data?.items ?? []).map((member) => [member.userId, groups.getUserName(member.userId)]),
-  );
-  const queryClient = useQueryClient();
-
-  const [durationMinutes, setDurationMinutes] = useState('30');
-  const [myLat, setMyLat] = useState(String(center[0]));
-  const [myLng, setMyLng] = useState(String(center[1]));
+  const client = useQueryClient();
+  const lastSent = useRef(0);
+  const [duration, setDuration] = useState('30');
   const [pinDropMode, setPinDropMode] = useState(false);
-  const [pinLat, setPinLat] = useState(String(Number((center[0] + 0.002).toFixed(5))));
-  const [pinLng, setPinLng] = useState(String(Number((center[1] + 0.002).toFixed(5))));
+  const [draft, setDraft] = useState<{ lat: number; lng: number } | null>(null);
   const [pinNote, setPinNote] = useState('');
   const [pinMinutes, setPinMinutes] = useState('60');
-  const [feedback, setFeedback] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<unknown>(null);
-
-  const shareQuery = useQuery({
-    queryKey: ['location', groupId, 'my-share', currentUserId],
+  const [feedback, setFeedback] = useState('');
+  const [gpsError, setGpsError] = useState<unknown>(null);
+  const [mapCenter, setMapCenter] = useState<[number, number] | null>(null);
+  const group = useQuery({
+    queryKey: ['group', groupId, currentUserId],
+    queryFn: () => groups.getGroup(groupId),
+    enabled: Boolean(groupId),
+  });
+  const members = useQuery({
+    queryKey: ['members', groupId, currentUserId, 'location'],
+    queryFn: () => groups.listMembers(groupId, undefined, 100),
+    enabled: Boolean(groupId),
+  });
+  const names = Object.fromEntries(
+    (members.data?.items ?? []).map((member) => [member.userId, groups.getUserName(member.userId)]),
+  );
+  const shareKey = ['location', groupId, 'my-share', currentUserId];
+  const share = useQuery({
+    queryKey: shareKey,
     queryFn: () => api.getMyShare(groupId),
+    enabled: Boolean(groupId),
+    refetchInterval: 5000,
   });
-  const positionsQuery = useQuery({
-    queryKey: ['location', groupId, 'positions'],
+  const positions = useQuery({
+    queryKey: ['location', groupId, 'positions', currentUserId],
     queryFn: () => api.listPositions(groupId),
+    enabled: Boolean(groupId),
+    refetchInterval: 10000,
   });
-  const pinsQuery = useQuery({
-    queryKey: ['location', groupId, 'pins'],
+  const pins = useQuery({
+    queryKey: ['location', groupId, 'pins', currentUserId],
     queryFn: () => api.listPins(groupId),
+    enabled: Boolean(groupId),
+    refetchInterval: 10000,
   });
-
-  async function refresh() {
-    await queryClient.invalidateQueries({ queryKey: ['location', groupId] });
-  }
-
-  async function handleStartSharing(event: FormEvent) {
-    event.preventDefault();
-    setActionError(null);
-    setFeedback(null);
-    try {
-      const windowInfo = await api.startSharing(groupId, Number(durationMinutes));
-      setFeedback(
-        `Sharing started until ${new Date(windowInfo.expiresAt).toLocaleTimeString()}. Send a position to appear on the map.`,
-      );
-      await refresh();
-    } catch (err) {
-      setActionError(err);
-    }
-  }
-
-  async function handleStopSharing() {
-    setActionError(null);
-    setFeedback(null);
-    try {
-      await api.stopSharing(groupId);
-      setFeedback('Stopped sharing and cleared your stored coordinates.');
-      await refresh();
-    } catch (err) {
-      setActionError(err);
-    }
-  }
-
-  async function handleSendPosition(coords: { lat: number; lng: number }) {
-    setActionError(null);
-    setFeedback(null);
-    try {
-      await api.updatePosition(groupId, coords);
-      setMyLat(String(coords.lat));
-      setMyLng(String(coords.lng));
-      setFeedback(`Updated position to ${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}.`);
-      await refresh();
-    } catch (err) {
-      setActionError(err);
-    }
-  }
-
-  async function handleCreatePin(event: FormEvent) {
-    event.preventDefault();
-    setActionError(null);
-    setFeedback(null);
-    try {
-      const expiresAt = new Date(Date.now() + Number(pinMinutes) * 60_000).toISOString();
-      await api.createPin(groupId, {
-        lat: Number(pinLat),
-        lng: Number(pinLng),
-        note: pinNote || undefined,
-        expiresAt,
+  const refresh = () => client.invalidateQueries({ queryKey: ['location', groupId] });
+  const expiresAt = share.data?.expiresAt;
+  useEffect(() => {
+    if (readOnly || !expiresAt || Date.parse(expiresAt) <= Date.now() || !navigator.geolocation)
+      return;
+    let disposed = false;
+    let sending = false;
+    const watcher = navigator.geolocation.watchPosition(
+      async ({ coords }) => {
+        if (
+          disposed ||
+          sending ||
+          Date.now() >= Date.parse(expiresAt) ||
+          Date.now() - lastSent.current < 1100
+        )
+          return;
+        lastSent.current = Date.now();
+        sending = true;
+        try {
+          await api.updatePosition(groupId, { lat: coords.latitude, lng: coords.longitude });
+          if (!disposed) {
+            setGpsError(null);
+            await client.invalidateQueries({ queryKey: ['location', groupId, 'positions'] });
+          }
+        } catch (error) {
+          if (!disposed) setGpsError(error);
+        } finally {
+          sending = false;
+        }
+      },
+      () => {
+        if (!disposed)
+          setGpsError(
+            new Error('Location updates paused. Check your browser location permission.'),
+          );
+      },
+      { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 },
+    );
+    const timer = window.setTimeout(
+      () => {
+        navigator.geolocation.clearWatch(watcher);
+        void client.invalidateQueries({ queryKey: shareKey });
+      },
+      Math.max(0, Date.parse(expiresAt) - Date.now()),
+    );
+    return () => {
+      disposed = true;
+      navigator.geolocation.clearWatch(watcher);
+      window.clearTimeout(timer);
+    };
+  }, [api, groupId, expiresAt, currentUserId, client, readOnly]);
+  useEffect(() => {
+    setMapCenter(null);
+    setDraft(null);
+    setPinDropMode(false);
+    setFeedback('');
+    setGpsError(null);
+  }, [groupId]);
+  const start = useMutation({
+    mutationFn: async () => {
+      setGpsError(null);
+      const { coords } = await getPosition();
+      const window = await api.startSharing(groupId, Number(duration));
+      setMapCenter([coords.latitude, coords.longitude]);
+      lastSent.current = Date.now();
+      await api.updatePosition(groupId, { lat: coords.latitude, lng: coords.longitude });
+      client.setQueryData(shareKey, window);
+    },
+    onSuccess: () => {
+      setFeedback('Your location is now shared with this group.');
+      void refresh();
+    },
+    onError: () => {
+      void refresh();
+    },
+  });
+  const stop = useMutation({
+    mutationFn: () => api.stopSharing(groupId),
+    onSuccess: () => {
+      client.setQueryData(shareKey, null);
+      setFeedback('Location sharing stopped. Your stored position has been cleared.');
+      void refresh();
+    },
+  });
+  const createPin = useMutation({
+    mutationFn: async () => {
+      if (!draft) throw new Error('Choose a spot on the map first.');
+      return api.createPin(groupId, {
+        ...draft,
+        note: pinNote.trim() || undefined,
+        expiresAt: new Date(Date.now() + Number(pinMinutes) * 60000).toISOString(),
       });
+    },
+    onSuccess: () => {
+      setDraft(null);
       setPinNote('');
       setPinDropMode(false);
-      setFeedback('Pin dropped on the map.');
-      await refresh();
-    } catch (err) {
-      setActionError(err);
-    }
+      setFeedback('Meeting pin added.');
+      void refresh();
+    },
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => api.deletePin(id),
+    onSuccess: () => {
+      setFeedback('Pin removed.');
+      void refresh();
+    },
+  });
+  const locate = useMutation({
+    mutationFn: getPosition,
+    onSuccess: ({ coords }) => {
+      setMapCenter([coords.latitude, coords.longitude]);
+      setFeedback('Map centered on you. This does not share your location.');
+    },
+  });
+  const items = positions.data?.items ?? [];
+  const pinItems = pins.data?.items ?? [];
+  const center: [number, number] =
+    mapCenter ??
+    (items[0]
+      ? [items[0].lat, items[0].lng]
+      : pinItems[0]
+        ? [pinItems[0].lat, pinItems[0].lng]
+        : [20.5937, 78.9629]);
+  const active = Boolean(expiresAt && Date.parse(expiresAt) > Date.now());
+  const pending = start.isPending || stop.isPending;
+  function submitPin(event: FormEvent) {
+    event.preventDefault();
+    createPin.mutate();
   }
-
-  async function handleDeletePin(pinId: string) {
-    setActionError(null);
-    setFeedback(null);
-    try {
-      await api.deletePin(pinId);
-      setFeedback('Pin deleted.');
-      await refresh();
-    } catch (err) {
-      setActionError(err);
-    }
-  }
-
-  const parsedPinLat = Number(pinLat);
-  const parsedPinLng = Number(pinLng);
-  const draftPin =
-    pinDropMode && Number.isFinite(parsedPinLat) && Number.isFinite(parsedPinLng)
-      ? { lat: parsedPinLat, lng: parsedPinLng }
-      : null;
-
   return (
     <section className="kl-page">
+      {!embedded && (
+        <Link to={`/groups/${groupId}`} className="kg-link kg-small">
+          Back to group
+        </Link>
+      )}
       <div className="kl-header-row">
         <div>
-          <h1>Live Location Map</h1>
-          <p className="kl-muted">
-            Group: <code>{groupId}</code> ·{' '}
-            <Link to={`/groups/${DUMMY_GROUP_IDS.goaTrip}/location`}>Goa Trip</Link> ·{' '}
-            <Link to={`/groups/${DUMMY_GROUP_IDS.roommates}/location`}>Roommates</Link>
-          </p>
+          {embedded ? (
+            <h2>Live location</h2>
+          ) : (
+            <h1>Location - {group.data?.name ?? 'Your group'}</h1>
+          )}
+          <p className="kl-muted">Find each other and choose a place to meet.</p>
         </div>
-        <div className="kl-legend">
-          <span>
-            <span className="kl-dot kl-dot-me" />
-            You
-          </span>
-          <span>
-            <span className="kl-dot kl-dot-member" />
-            Sharing members
-          </span>
-          <span>
-            <span className="kl-dot kl-dot-pin" />
-            Pins
-          </span>
-        </div>
+        <button
+          type="button"
+          className="kl-btn kl-btn-secondary"
+          disabled={locate.isPending}
+          onClick={() => locate.mutate()}
+        >
+          {locate.isPending ? 'Finding you...' : 'Find my location'}
+        </button>
       </div>
-
       <LocationErrorBanner
-        error={actionError || shareQuery.error || positionsQuery.error || pinsQuery.error}
+        error={
+          gpsError ||
+          start.error ||
+          stop.error ||
+          locate.error ||
+          createPin.error ||
+          remove.error ||
+          group.error ||
+          positions.error ||
+          pins.error ||
+          share.error ||
+          members.error
+        }
       />
-      {feedback && <div className="kl-success">{feedback}</div>}
-
-      <LocationMap
-        center={center}
-        currentUserId={currentUserId}
-        userNames={userNames}
-        positions={positionsQuery.data?.items ?? []}
-        pins={pinsQuery.data?.items ?? []}
-        pinDropMode={pinDropMode}
-        draftPin={draftPin}
-        onMapPick={({ lat, lng }) => {
-          setPinLat(String(lat));
-          setPinLng(String(lng));
-        }}
-      />
-
-      <div className="kl-grid">
+      {feedback && (
+        <p className="kl-success" role="status">
+          {feedback}
+        </p>
+      )}
+      {readOnly ? (
+        <Link to={`/groups/${groupId}?attach=location`} className="kg-btn kg-btn-primary">
+          Manage location in chat
+        </Link>
+      ) : (
         <div className="kl-card">
           <div className="kl-header-row">
-            <h2>Share My Location</h2>
-            {shareQuery.data ? (
-              <span className="kl-badge kl-badge-live">
-                LIVE until {new Date(shareQuery.data.expiresAt).toLocaleTimeString()}
-              </span>
-            ) : (
-              <span className="kl-badge">Not sharing</span>
-            )}
+            <h2>Share with this group</h2>
+            <span className={`kl-badge ${active ? 'kl-badge-live' : ''}`}>
+              {active
+                ? `Sharing until ${new Date(expiresAt!).toLocaleTimeString()}`
+                : 'Not sharing'}
+            </span>
           </div>
-
-          <form className="kl-row" onSubmit={handleStartSharing}>
-            <div className="kl-field">
-              <label htmlFor="kl-duration">Duration (min)</label>
-              <select
-                id="kl-duration"
-                value={durationMinutes}
-                onChange={(e) => setDurationMinutes(e.target.value)}
-              >
-                <option value="15">15 min</option>
-                <option value="30">30 min</option>
-                <option value="60">60 min</option>
+          <p className="kl-muted">
+            Only group members can see your position. Updates run while this map is open and stop at
+            the selected time. You can stop sharing at any time.
+          </p>
+          <div className="kl-row">
+            <label className="kl-field">
+              Share for
+              <select value={duration} onChange={(e) => setDuration(e.target.value)}>
+                <option value="15">15 minutes</option>
+                <option value="30">30 minutes</option>
+                <option value="60">1 hour</option>
                 <option value="120">2 hours</option>
-                <option value="1440">24 hours</option>
               </select>
-            </div>
-            <button type="submit" className="kl-btn">
-              Start sharing
+            </label>
+            <button
+              type="button"
+              className="kl-btn"
+              disabled={pending || share.isLoading || Boolean(group.data?.disbandedAt)}
+              onClick={() => start.mutate()}
+            >
+              {start.isPending
+                ? 'Getting your location...'
+                : active
+                  ? 'Extend sharing'
+                  : 'Share my location'}
             </button>
             <button
               type="button"
               className="kl-btn kl-btn-danger"
-              disabled={!shareQuery.data}
-              onClick={handleStopSharing}
+              disabled={pending || share.isLoading}
+              onClick={() => stop.mutate()}
             >
-              Stop sharing
-            </button>
-          </form>
-
-          <div className="kl-row">
-            <div className="kl-field">
-              <label htmlFor="kl-my-lat">My lat</label>
-              <input id="kl-my-lat" value={myLat} onChange={(e) => setMyLat(e.target.value)} />
-            </div>
-            <div className="kl-field">
-              <label htmlFor="kl-my-lng">My lng</label>
-              <input id="kl-my-lng" value={myLng} onChange={(e) => setMyLng(e.target.value)} />
-            </div>
-            <button
-              type="button"
-              className="kl-btn kl-btn-secondary"
-              disabled={!shareQuery.data}
-              onClick={() => handleSendPosition({ lat: Number(myLat), lng: Number(myLng) })}
-            >
-              Update position
+              {stop.isPending ? 'Stopping...' : 'Stop sharing'}
             </button>
           </div>
           <p className="kl-muted">
-            Tip: Click{' '}
+            After closing this map, your last position can remain visible until sharing expires. Use
+            Stop sharing to clear it now.
+          </p>
+        </div>
+      )}
+      {(positions.isLoading || pins.isLoading) && <p role="status">Loading the group map...</p>}
+      <LocationMap
+        center={center}
+        overview={!mapCenter && !items.length && !pinItems.length}
+        currentUserId={currentUserId}
+        userNames={names}
+        positions={items}
+        pins={pinItems}
+        pinDropMode={pinDropMode}
+        draftPin={draft}
+        onMapPick={(coords) => setDraft(coords)}
+      />
+      <div className="kl-grid">
+        {!readOnly && (
+          <form className="kl-card" onSubmit={submitPin}>
+            <h2>Choose a meeting spot</h2>
+            <p className="kl-muted">Tap Pick on map, then tap the place where you want to meet.</p>
             <button
               type="button"
               className="kl-btn kl-btn-secondary"
-              disabled={!shareQuery.data}
-              onClick={() =>
-                handleSendPosition({
-                  lat: Number((Number(myLat) + (Math.random() - 0.5) * 0.004).toFixed(5)),
-                  lng: Number((Number(myLng) + (Math.random() - 0.5) * 0.004).toFixed(5)),
-                })
-              }
+              aria-pressed={pinDropMode}
+              onClick={() => setPinDropMode(!pinDropMode)}
             >
-              Simulate step
-            </button>{' '}
-            to move your marker on the map.
-          </p>
-        </div>
-
-        <form className="kl-card" onSubmit={handleCreatePin}>
-          <div className="kl-header-row">
-            <h2>Drop a Pin</h2>
-            <button
-              type="button"
-              className={`kl-btn ${pinDropMode ? '' : 'kl-btn-secondary'}`}
-              onClick={() => setPinDropMode((prev) => !prev)}
-            >
-              {pinDropMode ? 'Click map to pick…' : 'Pick on map'}
+              {pinDropMode ? 'Picking a spot - tap the map' : 'Pick on map'}
             </button>
-          </div>
-          <div className="kl-row">
-            <div className="kl-field">
-              <label htmlFor="kl-pin-lat">Lat</label>
+            {draft && <p className="kl-muted">Spot selected on the map.</p>}
+            <label className="kl-field">
+              Place or directions
               <input
-                id="kl-pin-lat"
-                required
-                value={pinLat}
-                onChange={(e) => setPinLat(e.target.value)}
+                maxLength={500}
+                value={pinNote}
+                onChange={(e) => setPinNote(e.target.value)}
+                placeholder="Meet at the main gate"
               />
-            </div>
-            <div className="kl-field">
-              <label htmlFor="kl-pin-lng">Lng</label>
-              <input
-                id="kl-pin-lng"
-                required
-                value={pinLng}
-                onChange={(e) => setPinLng(e.target.value)}
-              />
-            </div>
-            <div className="kl-field">
-              <label htmlFor="kl-pin-exp">Expires</label>
-              <select
-                id="kl-pin-exp"
-                value={pinMinutes}
-                onChange={(e) => setPinMinutes(e.target.value)}
-              >
-                <option value="30">30 min</option>
+            </label>
+            <label className="kl-field">
+              Keep pin for
+              <select value={pinMinutes} onChange={(e) => setPinMinutes(e.target.value)}>
+                <option value="30">30 minutes</option>
                 <option value="60">1 hour</option>
                 <option value="180">3 hours</option>
                 <option value="1440">24 hours</option>
               </select>
-            </div>
-          </div>
-          <div className="kl-field">
-            <label htmlFor="kl-pin-note">Note (optional)</label>
-            <input
-              id="kl-pin-note"
-              value={pinNote}
-              onChange={(e) => setPinNote(e.target.value)}
-              placeholder="e.g. Meet at the main gate"
-            />
-          </div>
-          <button type="submit" className="kl-btn">
-            Drop pin
-          </button>
-        </form>
-      </div>
-
-      <div className="kl-grid">
+            </label>
+            <button type="submit" className="kl-btn" disabled={!draft || createPin.isPending}>
+              {createPin.isPending ? 'Adding...' : 'Add meeting pin'}
+            </button>
+          </form>
+        )}
         <div className="kl-card">
-          <h2>Sharing Members ({positionsQuery.data?.items.length ?? 0})</h2>
+          <h2>Sharing now ({items.length})</h2>
+          {!items.length && !positions.isLoading && !positions.error && (
+            <p className="kl-muted">No one is sharing yet. Share your location to appear here.</p>
+          )}
           <ul className="kl-list">
-            {(positionsQuery.data?.items ?? []).map((pos) => (
+            {items.map((pos) => (
               <li key={pos.userId} className="kl-list-item">
                 <div>
-                  <strong>{userNames[pos.userId] ?? groups.getUserName(pos.userId)}</strong>
-                  <div className="kl-muted">
-                    {pos.lat.toFixed(5)}, {pos.lng.toFixed(5)} · updated{' '}
-                    {new Date(pos.lastUpdated).toLocaleTimeString()}
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="kl-card">
-          <h2>Active Pins ({pinsQuery.data?.items.length ?? 0})</h2>
-          <ul className="kl-list">
-            {(pinsQuery.data?.items ?? []).map((pin) => (
-              <li key={pin.id} className="kl-list-item">
-                <div>
-                  <strong>{pin.note ?? 'Pinned spot'}</strong>
-                  <div className="kl-muted">
-                    by {userNames[pin.createdBy] ?? groups.getUserName(pin.createdBy)} ·{' '}
-                    {pin.lat.toFixed(5)}, {pin.lng.toFixed(5)} · expires{' '}
-                    {new Date(pin.expiresAt).toLocaleTimeString()}
-                  </div>
+                  <strong>
+                    {pos.userId === currentUserId ? 'You' : names[pos.userId] || 'Group member'}
+                  </strong>
+                  <p className="kl-muted">
+                    Updated {new Date(pos.lastUpdated).toLocaleTimeString()}
+                  </p>
                 </div>
                 <button
                   type="button"
                   className="kl-btn kl-btn-secondary"
-                  onClick={() => handleDeletePin(pin.id)}
+                  onClick={() => setMapCenter([pos.lat, pos.lng])}
                 >
-                  Delete
+                  Show on map
                 </button>
               </li>
             ))}
           </ul>
         </div>
+      </div>
+      <div className="kl-card">
+        <h2>Meeting pins ({pinItems.length})</h2>
+        {!pinItems.length && !pins.isLoading && !pins.error && (
+          <p className="kl-muted">No meeting spots yet. Pick a place on the map to add one.</p>
+        )}
+        <ul className="kl-list">
+          {pinItems.map((pin) => (
+            <li key={pin.id} className="kl-list-item">
+              <div>
+                <strong>{pin.note || 'Meeting spot'}</strong>
+                <p className="kl-muted">
+                  {names[pin.createdBy] || 'Group member'} - until{' '}
+                  {new Date(pin.expiresAt).toLocaleTimeString()}
+                </p>
+              </div>
+              <div className="kl-row">
+                <button
+                  type="button"
+                  className="kl-btn kl-btn-secondary"
+                  onClick={() => setMapCenter([pin.lat, pin.lng])}
+                >
+                  Show on map
+                </button>
+                {!readOnly && pin.createdBy === currentUserId && (
+                  <button
+                    type="button"
+                    className="kl-btn kl-btn-danger"
+                    disabled={remove.isPending}
+                    onClick={() => remove.mutate(pin.id)}
+                  >
+                    Remove pin
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
   );

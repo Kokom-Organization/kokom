@@ -45,3 +45,31 @@ test('chat adapter preserves voice bytes, retry key, auth, and fragmented live e
   assert.equal(refreshes, 2);
   assert.equal(await (await api.audio('message')).text(), 'test voice');
 });
+
+test('shared photo adapter preserves retry key and requests server-filtered older media', async () => {
+  const calls = [];
+  const api = createHttpChatApi({
+    baseUrl: 'http://gateway',
+    getAccessToken: () => 'member',
+    fetchImpl: async (url, init) => {
+      calls.push({ url, init });
+      return Response.json({ id: 'message' });
+    },
+  });
+  await api.send('group', {
+    clientMessageId: 'stable-photo-key',
+    shared: { kind: 'PHOTO', id: 'photo-id' },
+  });
+  assert.equal(calls[0].url, 'http://gateway/api/groups/group/messages/shared');
+  assert.deepEqual(JSON.parse(calls[0].init.body), {
+    clientMessageId: 'stable-photo-key',
+    kind: 'PHOTO',
+    id: 'photo-id',
+  });
+  await api.list('group', 'older-cursor', 'PHOTO');
+  assert.equal(
+    calls[1].url,
+    'http://gateway/api/groups/group/messages?before=older-cursor&kind=PHOTO',
+  );
+  assert.equal(calls[1].init.headers.Authorization, 'Bearer member');
+});

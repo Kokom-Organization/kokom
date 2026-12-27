@@ -8,13 +8,30 @@ export type Message = {
   senderId: string;
   senderName: string;
   clientMessageId: string;
-  type: 'TEXT' | 'VOICE';
+  type: MessageKind;
+  shared?: SharedItem | null;
   text: string | null;
   createdAt: string;
   voice: { mimeType: string; durationMs: number; sizeBytes: number } | null;
 };
 export type MessagePage = { items: Message[]; nextCursor: string | null };
-export type Draft = { clientMessageId: string; text?: string; audio?: Blob; durationMs?: number };
+export type SharedKind = 'PHOTO' | 'EXPENSE' | 'EVENT' | 'LOCATION';
+export type MessageKind = 'TEXT' | 'VOICE' | SharedKind;
+export type SharedItem = {
+  id: string;
+  title: string;
+  mimeType?: string;
+  sizeBytes?: number;
+  totalCents?: number;
+  startsAt?: string;
+};
+export type Draft = {
+  clientMessageId: string;
+  text?: string;
+  audio?: Blob;
+  durationMs?: number;
+  shared?: { kind: SharedKind; id: string };
+};
 // randomUUID is restricted to secure contexts; LAN text chat also works over HTTP.
 export function messageId() {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -24,7 +41,7 @@ export function messageId() {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 export interface ChatApi {
-  list(groupId: string, before?: string): Promise<MessagePage>;
+  list(groupId: string, before?: string, kind?: MessageKind): Promise<MessagePage>;
   send(groupId: string, draft: Draft): Promise<Message>;
   audio(id: string): Promise<Blob>;
   watch(groupId: string, refresh: () => void, signal: AbortSignal): Promise<void>;
@@ -58,13 +75,18 @@ export function createHttpChatApi(options: HttpClientOptions): ChatApi {
     return response;
   }
   return {
-    list: (id, before) =>
+    list: (id, before, kind) =>
       requestJson(
         options,
         'GET',
-        `/api/groups/${id}/messages${before ? `?before=${encodeURIComponent(before)}` : ''}`,
+        `/api/groups/${id}/messages${before || kind ? `?${new URLSearchParams({ ...(before ? { before } : {}), ...(kind ? { kind } : {}) })}` : ''}`,
       ),
     async send(id, draft) {
+      if (draft.shared)
+        return requestJson(options, 'POST', `/api/groups/${id}/messages/shared`, {
+          clientMessageId: draft.clientMessageId,
+          ...draft.shared,
+        });
       if (!draft.audio)
         return requestJson(options, 'POST', `/api/groups/${id}/messages`, {
           clientMessageId: draft.clientMessageId,
@@ -112,7 +134,10 @@ export function createHttpChatApi(options: HttpClientOptions): ChatApi {
     },
   };
 }
-export function createFakeChatApi(groups: GroupApi): ChatApi {
+export function createFakeChatApi(
+  groups: GroupApi,
+  resolveShared?: (kind: 'EXPENSE' | 'EVENT', id: string, groupId: string) => Promise<SharedItem>,
+): ChatApi {
   const messages: Message[] = [],
     audio = new Map<string, Blob>(),
     listeners = new Set<() => void>();
@@ -124,10 +149,10 @@ export function createFakeChatApi(groups: GroupApi): ChatApi {
     return group;
   }
   return {
-    async list(id, before) {
+    async list(id, before, kind) {
       await authorize(id);
       const all = messages
-        .filter((m) => m.groupId === id)
+        .filter((m) => m.groupId === id && (!kind || m.type === kind))
         .slice()
         .reverse();
       const offset = before ? all.findIndex((m) => m.id === before) + 1 : 0;
@@ -143,13 +168,39 @@ export function createFakeChatApi(groups: GroupApi): ChatApi {
           m.groupId === id && m.senderId === user.id && m.clientMessageId === draft.clientMessageId,
       );
       if (prior) return prior;
+      let shared: SharedItem | null = null;
+      if (draft.shared?.kind === 'PHOTO') {
+        let cursor: string | undefined;
+        do {
+          const page = await groups.listPhotos(id, cursor, 100);
+          const photo = page.items.find((item) => item.id === draft.shared!.id);
+          if (photo) {
+            shared = {
+              id: photo.id,
+              title: 'Photo',
+              mimeType: photo.mimeType,
+              sizeBytes: photo.sizeBytes,
+            };
+            break;
+          }
+          cursor = page.nextCursor || undefined;
+        } while (cursor);
+        if (!shared) throw new Error('Photo not found in this group.');
+      } else if (draft.shared?.kind === 'LOCATION') {
+        if (draft.shared.id !== id) throw new Error('Location must belong to this group.');
+        shared = { id, title: 'Live location' };
+      } else if (draft.shared) {
+        if (!resolveShared) throw new Error('Shared items are unavailable.');
+        shared = await resolveShared(draft.shared.kind, draft.shared.id, id);
+      }
       const message: Message = {
         id: messageId(),
         groupId: id,
         senderId: user.id,
         senderName: user.name,
         clientMessageId: draft.clientMessageId,
-        type: draft.audio ? 'VOICE' : 'TEXT',
+        type: draft.shared?.kind ?? (draft.audio ? 'VOICE' : 'TEXT'),
+        shared,
         text: draft.text ?? null,
         createdAt: new Date().toISOString(),
         voice: draft.audio

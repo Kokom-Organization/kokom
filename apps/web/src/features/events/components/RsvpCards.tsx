@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useGroupApi } from '../../groups/context.tsx';
 import { ErrorBanner } from '../../groups/components/ErrorBanner.tsx';
 import { useEventApi } from '../context.tsx';
+import { loadRsvpSummary } from '../rsvp-summary.ts';
 import type { RsvpStatus } from '../types.ts';
 
 const RSVP_OPTIONS: Array<{ status: RsvpStatus; label: string; hint: string }> = [
@@ -19,8 +20,8 @@ export function RsvpCards({ eventId, disabled }: { eventId: string; disabled?: b
   const [filter, setFilter] = useState<RsvpStatus | 'ALL'>('ALL');
 
   const rsvpsQuery = useQuery({
-    queryKey: ['rsvps', eventId, filter],
-    queryFn: () => eventApi.listRsvps(eventId, filter === 'ALL' ? {} : { status: filter }),
+    queryKey: ['rsvps', eventId, user.id],
+    queryFn: () => loadRsvpSummary(eventApi, eventId),
   });
 
   const rsvpMutation = useMutation({
@@ -32,8 +33,13 @@ export function RsvpCards({ eventId, disabled }: { eventId: string; disabled?: b
   });
 
   const counts = rsvpsQuery.data?.counts ?? eventApi.getRsvpCounts(eventId);
-  const myStatus = eventApi.getMyRsvp(eventId);
-  const items = rsvpsQuery.data?.items ?? [];
+  const myStatus =
+    rsvpMutation.data?.status ??
+    rsvpsQuery.data?.items.find((rsvp) => rsvp.userId === user.id)?.status ??
+    eventApi.getMyRsvp(eventId);
+  const items = (rsvpsQuery.data?.items ?? []).filter(
+    (rsvp) => filter === 'ALL' || rsvp.status === filter,
+  );
 
   return (
     <div className="kg-card">
@@ -52,6 +58,7 @@ export function RsvpCards({ eventId, disabled }: { eventId: string; disabled?: b
               key={option.status}
               type="button"
               className={`ke-rsvp-card ${active ? 'ke-rsvp-active' : ''}`}
+              aria-pressed={active}
               disabled={disabled || rsvpMutation.isPending}
               onClick={() => rsvpMutation.mutate(option.status)}
             >

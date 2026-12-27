@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import { AppError } from '../adapters/common.ts';
 
 export type ChatRecord = {
@@ -9,6 +9,7 @@ export type ChatRecord = {
   clientMessageId: string;
   kind: string;
   text: string | null;
+  sharedData: Prisma.JsonValue | null;
   voiceMimeType: string | null;
   voiceDurationMs: number | null;
   voiceSizeBytes: number | null;
@@ -19,7 +20,8 @@ export type ChatWrite = {
   senderId: string;
   senderName: string;
   clientMessageId: string;
-  kind: 'TEXT' | 'VOICE';
+  kind: 'TEXT' | 'VOICE' | 'PHOTO' | 'EXPENSE' | 'EVENT' | 'LOCATION';
+  sharedData?: Prisma.InputJsonObject;
   text?: string;
   voiceData?: Buffer;
   voiceMimeType?: string;
@@ -28,7 +30,12 @@ export type ChatWrite = {
   fingerprint: string;
 };
 export interface ChatRepository {
-  list(groupId: string, before: string | undefined, limit: number): Promise<ChatRecord[]>;
+  list(
+    groupId: string,
+    before: string | undefined,
+    limit: number,
+    kind?: string,
+  ): Promise<ChatRecord[]>;
   latestId(groupId: string): Promise<string | null>;
   find(id: string): Promise<(ChatRecord & { voiceData: Uint8Array | null }) | null>;
   create(input: ChatWrite): Promise<{ record: ChatRecord; replay: boolean }>;
@@ -41,6 +48,7 @@ const projection = {
   clientMessageId: true,
   kind: true,
   text: true,
+  sharedData: true,
   voiceMimeType: true,
   voiceDurationMs: true,
   voiceSizeBytes: true,
@@ -48,10 +56,10 @@ const projection = {
 } as const;
 export function createChatRepository(db: PrismaClient): ChatRepository {
   return {
-    async list(groupId, before, limit) {
+    async list(groupId, before, limit, kind) {
       const anchor = before
         ? await db.chatMessage.findFirst({
-            where: { id: before, groupId },
+            where: { id: before, groupId, ...(kind ? { kind } : {}) },
             select: { createdAt: true, id: true },
           })
         : null;
@@ -59,6 +67,7 @@ export function createChatRepository(db: PrismaClient): ChatRepository {
       return db.chatMessage.findMany({
         where: {
           groupId,
+          ...(kind ? { kind } : {}),
           ...(anchor
             ? {
                 OR: [

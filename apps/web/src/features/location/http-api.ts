@@ -1,4 +1,4 @@
-import { requestJson, type HttpClientOptions } from '../groups/http-client.ts';
+import { decodeJwtUser, requestJson, type HttpClientOptions } from '../groups/http-client.ts';
 import { GroupApiError } from '../groups/types.ts';
 import { LocationApiError } from './types.ts';
 import type {
@@ -22,7 +22,42 @@ function rethrowAsLocationError(error: unknown): never {
  * Drop-in replacement for createFakeLocationApi() when VITE_API_MODE=real.
  */
 export function createHttpLocationApi(options: HttpClientOptions): LocationApi {
-  let activeShare: ShareWindow | null = null;
+  const shares = new Map<string, ShareWindow>();
+  const keyFor = (groupId: string) =>
+    `kokom:location:${decodeJwtUser(options.getAccessToken())?.id ?? 'anonymous'}:${groupId}`;
+  function readShare(groupId: string): ShareWindow | null {
+    const key = keyFor(groupId);
+    let value = shares.get(key);
+    try {
+      value ??= JSON.parse(sessionStorage.getItem(key) || 'null') as ShareWindow | undefined;
+    } catch {
+      /* Storage can be unavailable. */
+    }
+    if (
+      value &&
+      Number.isFinite(Date.parse(value.expiresAt)) &&
+      Date.parse(value.expiresAt) > Date.now()
+    )
+      return value;
+    shares.delete(key);
+    try {
+      sessionStorage.removeItem(key);
+    } catch {
+      /* Optional session persistence. */
+    }
+    return null;
+  }
+  function writeShare(groupId: string, value: ShareWindow | null) {
+    const key = keyFor(groupId);
+    if (value) shares.set(key, value);
+    else shares.delete(key);
+    try {
+      if (value) sessionStorage.setItem(key, JSON.stringify(value));
+      else sessionStorage.removeItem(key);
+    } catch {
+      /* Optional session persistence. */
+    }
+  }
   let featureLocation = true;
 
   async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -40,11 +75,8 @@ export function createHttpLocationApi(options: HttpClientOptions): LocationApi {
     setFeatureLocation(enabled) {
       featureLocation = enabled;
     },
-    async getMyShare() {
-      if (activeShare && new Date(activeShare.expiresAt).getTime() <= Date.now()) {
-        activeShare = null;
-      }
-      return activeShare;
+    async getMyShare(groupId) {
+      return readShare(groupId);
     },
     async startSharing(groupId, durationMinutes) {
       const result = await call<ShareWindow>(
@@ -52,12 +84,12 @@ export function createHttpLocationApi(options: HttpClientOptions): LocationApi {
         `/api/groups/${encodeURIComponent(groupId)}/location/share`,
         { durationMinutes },
       );
-      activeShare = result;
+      writeShare(groupId, result);
       return result;
     },
     async stopSharing(groupId) {
       await call<void>('DELETE', `/api/groups/${encodeURIComponent(groupId)}/location/share`);
-      activeShare = null;
+      writeShare(groupId, null);
     },
     updatePosition(groupId, coords) {
       return call<void>('PUT', `/api/groups/${encodeURIComponent(groupId)}/location`, coords);

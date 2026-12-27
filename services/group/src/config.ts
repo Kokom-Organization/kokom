@@ -53,6 +53,8 @@ const envSchema = z.object({
   GRPC_KEY_FILE: z.preprocess(emptyToUndefined, z.string().optional()),
   AUTH_ALLOW_TEST_KEY: booleanString,
   EXPENSE_SERVICE_PUBLIC_KEY_FILES: z.preprocess(emptyToUndefined, z.string().optional()),
+  EXPENSE_HTTP_URL: z.preprocess(emptyToUndefined, z.string().url().default('http://expense:4005')),
+  EVENT_HTTP_URL: z.preprocess(emptyToUndefined, z.string().url().default('http://event:4004')),
   // Canonical v0.4 photo storage env vars (Floci locally, AWS S3 + IAM in production).
   AWS_ENDPOINT_URL: optionalHttpUrl,
   AWS_REGION: optionalNonEmpty('us-east-1'),

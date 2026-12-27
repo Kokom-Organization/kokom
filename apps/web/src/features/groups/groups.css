@@ -407,3 +407,44 @@ body {
   padding: 0.65rem 0.5rem;
   border-bottom: 1px solid #e2e8f0;
 }
+
+.kg-confirm {
+  border: 0;
+  color: inherit;
+}
+.kg-confirm::backdrop,
+.kg-photo-viewer::backdrop {
+  background: rgba(15, 23, 42, 0.65);
+}
+.kg-photo-viewer {
+  border: 0;
+  max-width: 900px;
+}
+.kg-photo-viewer img {
+  display: block;
+  max-height: 70vh;
+  margin-inline: auto;
+}
+.kg-photo-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  background: #f1f5f9;
+}
+.kg-photo-placeholder {
+  display: grid;
+  place-items: center;
+  min-height: 160px;
+  color: #475569;
+}
+
+.kg-page h1,
+.kl-page h1 {
+  overflow-wrap: anywhere;
+}
+.kg-page > .kg-row-between > div {
+  min-width: 0;
+  max-width: 100%;
+}

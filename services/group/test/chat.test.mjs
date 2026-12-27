@@ -11,12 +11,13 @@ import { AppError, createErrorHandler, createLogger } from '../src/adapters/comm
 function harness() {
   const groupId = randomUUID(),
     records = [],
+    photos = new Map(),
     members = new Set(['alice', 'bob']);
   const group = { id: groupId, disbandedAt: null };
   const repo = {
-    async list(id, before, limit) {
+    async list(id, before, limit, kind) {
       const all = records
-        .filter((row) => row.groupId === id)
+        .filter((row) => row.groupId === id && (!kind || row.kind === kind))
         .slice()
         .reverse();
       const index = before ? all.findIndex((row) => row.id === before) : -1;
@@ -43,6 +44,7 @@ function harness() {
       }
       const record = {
         id: randomUUID(),
+        sharedData: null,
         text: null,
         voiceData: null,
         voiceMimeType: null,
@@ -65,6 +67,16 @@ function harness() {
         return members.has(userId) ? { userId } : null;
       },
     },
+    photos: {
+      async findById(id) {
+        return photos.get(id) ?? null;
+      },
+    },
+    resolveShared: async (_kind, id, actualGroup) => ({
+      id,
+      title: 'Verified item',
+      totalCents: 1250,
+    }),
     identity: {
       async getUser(id) {
         return { name: id.toUpperCase(), status: 'ACTIVE' };
@@ -94,7 +106,7 @@ function harness() {
   app.use(express.json());
   app.use(createChatRoutes(chat, auth));
   app.use(createErrorHandler(createLogger('chat-test', 'silent')));
-  return { api: supertest(app), groupId, group, records, members, chat };
+  return { api: supertest(app), groupId, group, records, members, photos, chat };
 }
 test('chat authenticates members, persists plain text, pages history and deduplicates retries', async () => {
   const h = harness(),
@@ -189,4 +201,84 @@ test('voice validates format and bounds; private audio checks current membership
   h.members.delete('bob');
   await h.api.get(`/api/messages/${id}/voice`).set('Authorization', 'Bearer bob').expect(403);
   await h.api.get(`/api/messages/${id}/voice`).expect(401);
+});
+
+test('shared photos are group scoped, replay safely, filter through full history and never persist coordinates', async () => {
+  const h = harness(),
+    photoId = randomUUID(),
+    other = randomUUID();
+  h.photos.set(photoId, {
+    id: photoId,
+    groupId: h.groupId,
+    mimeType: 'image/png',
+    sizeBytes: 100,
+    deletedAt: null,
+  });
+  h.photos.set(other, {
+    id: other,
+    groupId: randomUUID(),
+    mimeType: 'image/png',
+    sizeBytes: 100,
+    deletedAt: null,
+  });
+  const path = `/api/groups/${h.groupId}/messages/shared`;
+  const input = { clientMessageId: randomUUID(), kind: 'PHOTO', id: photoId };
+  await h.api.post(path).send(input).expect(401);
+  await h.api.post(path).set('Authorization', 'Bearer outsider').send(input).expect(403);
+  await h.api
+    .post(path)
+    .set('Authorization', 'Bearer alice')
+    .send({ ...input, id: other })
+    .expect(404);
+  await h.api
+    .post(path)
+    .set('Authorization', 'Bearer alice')
+    .send({ ...input, title: 'Forged title' })
+    .expect(400);
+  const first = await h.api.post(path).set('Authorization', 'Bearer alice').send(input).expect(201);
+  assert.deepEqual(first.body.shared, {
+    id: photoId,
+    title: 'Photo',
+    mimeType: 'image/png',
+    sizeBytes: 100,
+  });
+  const retry = await h.api.post(path).set('Authorization', 'Bearer alice').send(input).expect(200);
+  assert.equal(retry.body.id, first.body.id);
+  await h.api
+    .post(path)
+    .set('Authorization', 'Bearer alice')
+    .send({ ...input, kind: 'LOCATION', id: h.groupId })
+    .expect(409);
+  const map = await h.api
+    .post(path)
+    .set('Authorization', 'Bearer alice')
+    .send({ clientMessageId: randomUUID(), kind: 'LOCATION', id: h.groupId })
+    .expect(201);
+  assert.deepEqual(Object.keys(map.body.shared).sort(), ['id', 'title']);
+  await h.api
+    .post(path)
+    .set('Authorization', 'Bearer alice')
+    .send({ clientMessageId: randomUUID(), kind: 'LOCATION', id: other })
+    .expect(400);
+  const history = await h.api
+    .get(`/api/groups/${h.groupId}/messages?kind=PHOTO`)
+    .set('Authorization', 'Bearer bob')
+    .expect(200);
+  assert.equal(history.body.items.length, 1);
+  assert.equal(history.body.items[0].id, first.body.id);
+  await h.api
+    .get(`/api/groups/${h.groupId}/messages?kind=BAD`)
+    .set('Authorization', 'Bearer bob')
+    .expect(400);
+  h.members.delete('bob');
+  await h.api
+    .get(`/api/groups/${h.groupId}/messages?kind=PHOTO`)
+    .set('Authorization', 'Bearer bob')
+    .expect(403);
+  h.photos.get(photoId).deletedAt = new Date();
+  await h.api
+    .post(path)
+    .set('Authorization', 'Bearer alice')
+    .send({ ...input, clientMessageId: randomUUID() })
+    .expect(404);
 });

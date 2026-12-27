@@ -56,6 +56,9 @@ import './theme.css';
 import './features/chat/chat.css';
 import './features/calls/calls.css';
 import './features/calls/incoming.css';
+import './features/groups/group-space.css';
+import './features/chat/attachments.css';
+import { GroupDetailsLayout } from './features/groups/components/GroupDetailsLayout.tsx';
 
 const REAL = import.meta.env.VITE_API_MODE !== 'fake';
 const GATEWAY =
@@ -72,7 +75,11 @@ const CallRoomPage = lazy(() =>
 );
 function ExpenseRoute() {
   const { id } = useParams();
-  return <ExpensesPage key={id} />;
+  return (
+    <GroupDetailsLayout financialFallback>
+      <ExpensesPage key={id} embedded />
+    </GroupDetailsLayout>
+  );
 }
 function RoomRoute() {
   const { callId } = useParams();
@@ -122,6 +129,10 @@ function AppRoutes({ userId, admin }: { userId: string; admin: boolean }) {
 function Shell() {
   const location = useLocation();
   const inCall = /^\/groups\/[^/]+\/calls\/[^/]+\/?$/.test(location.pathname);
+  const inGroupDetails =
+    /^\/groups\/[^/]+\/(overview|members|photos|album|expenses|events|location|settings)\/?$/.test(
+      location.pathname,
+    );
   const inChat =
     /^\/groups\/[^/]+\/?$/.test(location.pathname) && location.pathname !== '/groups/new';
   const tokens = useSyncExternalStore(session.subscribe, session.getSnapshot);
@@ -199,8 +210,20 @@ function Shell() {
     [options, fakeGroups],
   );
   const chat = useMemo(
-    () => (REAL ? createHttpChatApi(options) : createFakeChatApi(fakeGroups)),
-    [options, fakeGroups],
+    () =>
+      REAL
+        ? createHttpChatApi(options)
+        : createFakeChatApi(fakeGroups, async (kind, id, groupId) => {
+            if (kind === 'EXPENSE') {
+              const expense = await expenses.get(id);
+              if (expense.groupId !== groupId) throw new Error('Expense not found in this group.');
+              return { id, title: expense.description, totalCents: expense.totalCents };
+            }
+            const event = await events.getEvent(id);
+            if (event.groupId !== groupId) throw new Error('Event not found in this group.');
+            return { id, title: event.title, startsAt: event.startsAt };
+          }),
+    [options, fakeGroups, expenses, events],
   );
   const userId = REAL ? (decodeJwtUser(tokens.accessToken)?.id ?? '') : (demoUser ?? '');
   const admin = REAL
@@ -226,7 +249,7 @@ function Shell() {
                 <CallApiProvider value={calls}>
                   <ChatContext.Provider value={chat}>
                     <div
-                      className={`kg-shell${inChat ? ' chat-shell' : ''}`}
+                      className={`kg-shell${inChat ? ' chat-shell' : ''}${inGroupDetails ? ' group-info-shell' : ''}`}
                       key={userId || 'signed-out'}
                     >
                       <AppHeader signedIn={Boolean(userId)} admin={Boolean(admin)} />
@@ -259,7 +282,7 @@ function Shell() {
                           <AppRoutes userId={userId} admin={Boolean(admin)} />
                         </Suspense>
                       </main>
-                      {userId && !inCall && !inChat && <MobileDock />}
+                      {userId && !inCall && !inChat && !inGroupDetails && <MobileDock />}
                     </div>
                   </ChatContext.Provider>
                 </CallApiProvider>

@@ -3,36 +3,23 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { useGroupApi } from '../groups/context.tsx';
 import { useChatApi, messageId, type Draft, type Message } from './api.tsx';
+import { Icon, type IconName } from '../../ui/Icon.tsx';
+import { VoicePlayer } from './ChatVoicePlayer.tsx';
+import { SharedMessage } from './SharedMessage.tsx';
+import { ChatAttachments } from './ChatAttachments.tsx';
 import { VoiceRecorder } from './VoiceRecorder.tsx';
 import { VoiceNotePlayer as LocalAudio } from './VoiceNotePlayer.tsx';
 
-function VoicePlayer({ message }: { message: Message }) {
-  const api = useChatApi();
-  const voice = useQuery({
-    queryKey: ['voice-note', message.id],
-    queryFn: () => api.audio(message.id),
-    staleTime: Infinity,
-  });
-  return (
-    <div className="chat-voice">
-      {voice.data ? (
-        <LocalAudio blob={voice.data} durationMs={message.voice?.durationMs} />
-      ) : (
-        <div className="voice-loading" role="status">
-          {voice.error ? (
-            <button type="button" onClick={() => void voice.refetch()}>
-              Retry voice note
-            </button>
-          ) : (
-            'Loading voice note…'
-          )}
-        </div>
-      )}
-      {voice.error && <p role="alert">{voice.error.message}</p>}
-    </div>
-  );
-}
 type Pending = { draft: Draft; error?: string; sending: boolean };
+function dayLabel(value: string) {
+  const date = new Date(value);
+  const today = new Date();
+  const yesterday = new Date(today);
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (date.toDateString() === today.toDateString()) return 'Today';
+  if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
 export function GroupChatPage() {
   const { id = '' } = useParams();
   return <Chat key={id} id={id} />;
@@ -50,6 +37,11 @@ function Chat({ id }: { id: string }) {
     nearBottom = useRef(true),
     sending = useRef(new Set<string>());
   const group = useQuery({ queryKey: ['group', id, user.id], queryFn: () => groups.getGroup(id) });
+  const members = useQuery({
+    queryKey: ['members', id, user.id],
+    queryFn: () => groups.listMembers(id, undefined, 100),
+    enabled: Boolean(group.data),
+  });
   const history = useInfiniteQuery({
     queryKey: ['chat', id, user.id],
     queryFn: ({ pageParam }) => api.list(id, pageParam),
@@ -145,20 +137,23 @@ function Chat({ id }: { id: string }) {
         <h1>{group.data.name}</h1>
         <p>A little closer, wherever you are.</p>
         <nav aria-label="Group features">
-          {[
-            ['overview', 'Group details & invites', '✧'],
-            ['calls', 'Voice & video calls', '↗'],
-            ['expenses', 'Shared expenses', '◈'],
-            ['events', 'Events', '◷'],
-            ['photos', 'Photos', '▧'],
-            ['members', 'Members', '♧'],
-            ['location', 'Location', '⌖'],
-          ].map(([path, label, icon]) => (
+          {(
+            [
+              ['members', 'Group details', 'groups'],
+              ['calls', 'Calls', 'call'],
+              ['expenses', 'Expenses', 'wallet'],
+              ['events', 'Events', 'calendar'],
+              ['photos', 'Photos', 'photo'],
+              ['location', 'Location', 'map'],
+            ] as Array<[string, string, IconName]>
+          ).map(([path, label, icon]) => (
             <Link
               key={path}
               to={path === 'location' ? `/groups/${id}/location` : `/groups/${id}/${path}`}
             >
-              <span>{icon}</span>
+              <span>
+                <Icon name={icon} size={19} />
+              </span>
               {label}
               <span>›</span>
             </Link>
@@ -175,27 +170,33 @@ function Chat({ id }: { id: string }) {
           <Link to="/groups" className="chat-back" aria-label="Back to my groups">
             ←
           </Link>
-          <div className="chat-mini-avatar">{group.data.name.slice(0, 1)}</div>
-          <div>
-            <h2>{group.data.name}</h2>
-            <p>
-              <span className="chat-live-dot" />
-              {disabled ? 'Read-only group' : live}
-            </p>
-          </div>
-          <Link to={`/groups/${id}/overview`} aria-label="Group details" className="chat-details">
-            •••
+          <Link
+            to={`/groups/${id}/members`}
+            className="chat-group-link"
+            aria-label="Open group details"
+          >
+            <div className="chat-mini-avatar" aria-hidden="true">
+              {group.data.name.slice(0, 1).toUpperCase()}
+            </div>
+            <div>
+              <h2>{group.data.name}</h2>
+              <p>
+                {members.data
+                  ? `${members.data.items.length}${members.data.nextCursor ? '+' : ''} members`
+                  : 'Group details'}
+                <span aria-hidden="true"> · </span>
+                <span className="chat-live-dot" />
+                {disabled ? 'Read-only' : live}
+              </p>
+            </div>
+          </Link>
+          <Link to={`/groups/${id}/calls`} aria-label="Group calls" className="chat-header-action">
+            <Icon name="call" size={22} />
+          </Link>
+          <Link to={`/groups/${id}/members`} aria-label="Group details" className="chat-details">
+            <Icon name="more" size={22} />
           </Link>
         </header>
-        <nav className="chat-mobile-features" aria-label="Quick group features">
-          {['overview', 'calls', 'expenses', 'events', 'photos', 'members', 'location'].map(
-            (path) => (
-              <Link key={path} to={`/groups/${id}/${path}`}>
-                {path === 'overview' ? 'Details' : path}
-              </Link>
-            ),
-          )}
-        </nav>
         <div
           className="chat-messages"
           ref={scroller}
@@ -245,16 +246,10 @@ function Chat({ id }: { id: string }) {
                 {(!index ||
                   new Date(messages[index - 1].createdAt).toDateString() !==
                     new Date(message.createdAt).toDateString()) && (
-                  <div className="chat-day">
-                    {new Date(message.createdAt).toLocaleDateString(undefined, {
-                      month: 'short',
-                      day: 'numeric',
-                      year: 'numeric',
-                    })}
-                  </div>
+                  <div className="chat-day">{dayLabel(message.createdAt)}</div>
                 )}
                 <article
-                  className={`chat-message ${message.senderId === user.id ? 'chat-own' : ''}`}
+                  className={`chat-message ${message.senderId === user.id ? 'chat-own' : ''} ${index > 0 && messages[index - 1].senderId === message.senderId && new Date(message.createdAt).getTime() - new Date(messages[index - 1].createdAt).getTime() < 300000 && new Date(messages[index - 1].createdAt).toDateString() === new Date(message.createdAt).toDateString() ? 'chat-grouped' : ''}`}
                 >
                   <div className="chat-avatar" aria-hidden="true">
                     {message.senderName.slice(0, 1)}
@@ -264,16 +259,18 @@ function Chat({ id }: { id: string }) {
                       <strong>{message.senderId === user.id ? 'You' : message.senderName}</strong>
                       {message.type === 'TEXT' ? (
                         <p>{message.text}</p>
-                      ) : (
+                      ) : message.type === 'VOICE' ? (
                         <VoicePlayer message={message} />
+                      ) : (
+                        <SharedMessage message={message} />
                       )}
+                      <time dateTime={message.createdAt}>
+                        {new Date(message.createdAt).toLocaleTimeString(undefined, {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </time>
                     </div>
-                    <time dateTime={message.createdAt}>
-                      {new Date(message.createdAt).toLocaleTimeString(undefined, {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </time>
                   </div>
                 </article>
               </div>
@@ -332,37 +329,52 @@ function Chat({ id }: { id: string }) {
                 </button>
               </div>
             )}
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (!text.trim()) return;
-                void send({ clientMessageId: messageId(), text: text.trim() });
-                setText('');
-              }}
-            >
-              <textarea
-                aria-label="Message"
-                placeholder={`Message ${group.data.name}…`}
-                maxLength={4000}
-                value={text}
-                rows={1}
-                onChange={(event) => setText(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-                    event.preventDefault();
-                    event.currentTarget.form?.requestSubmit();
-                  }
+            <div className="chat-input-row">
+              <ChatAttachments
+                groupId={id}
+                onShared={refresh}
+                onRecord={() => {
+                  document
+                    .querySelector<HTMLButtonElement>('button[aria-label="Record voice message"]')
+                    ?.click();
                 }}
               />
-              <button
-                className="chat-send"
-                type="submit"
-                disabled={!text.trim()}
-                aria-label="Send message"
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!text.trim()) return;
+                  void send({ clientMessageId: messageId(), text: text.trim() });
+                  setText('');
+                }}
               >
-                ↑
-              </button>
-            </form>
+                <textarea
+                  aria-label="Message"
+                  placeholder={`Message ${group.data.name}…`}
+                  maxLength={4000}
+                  value={text}
+                  rows={1}
+                  onChange={(event) => setText(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (
+                      event.key === 'Enter' &&
+                      !event.shiftKey &&
+                      !event.nativeEvent.isComposing
+                    ) {
+                      event.preventDefault();
+                      event.currentTarget.form?.requestSubmit();
+                    }
+                  }}
+                />
+                <button
+                  className="chat-send"
+                  type="submit"
+                  disabled={!text.trim()}
+                  aria-label="Send message"
+                >
+                  ↑
+                </button>
+              </form>
+            </div>
             <VoiceRecorder
               disabled={Boolean(voice)}
               onReady={(audio, durationMs) => setVoice({ audio, durationMs })}

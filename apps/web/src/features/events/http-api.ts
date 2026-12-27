@@ -1,4 +1,9 @@
-import { buildPagingQuery, requestJson, type HttpClientOptions } from '../groups/http-client.ts';
+import {
+  buildPagingQuery,
+  decodeJwtUser,
+  requestJson,
+  type HttpClientOptions,
+} from '../groups/http-client.ts';
 import { GroupApiError, type PageResult } from '../groups/types.ts';
 import {
   EventApiError,
@@ -29,6 +34,9 @@ export function createHttpEventApi(options: HttpClientOptions): EventApi {
     'feature.events': true,
     'feature.calls': true,
   };
+  const myKey = (eventId: string) =>
+    `${decodeJwtUser(options.getAccessToken())?.id ?? 'anonymous'}:${eventId}`;
+  const myRsvps = new Map<string, RsvpStatus>();
   const rsvpCounts = new Map<string, Record<RsvpStatus, number>>();
   const activeCalls = new Map<string, StartCallResponse & { video: boolean; startedAt: string }>();
 
@@ -50,8 +58,8 @@ export function createHttpEventApi(options: HttpClientOptions): EventApi {
     setFeatureCalls(enabled: boolean) {
       cachedRules = { ...cachedRules, 'feature.calls': enabled };
     },
-    getMyRsvp() {
-      return null;
+    getMyRsvp(eventId) {
+      return myRsvps.get(myKey(eventId)) ?? null;
     },
     getRsvpCounts(eventId: string) {
       return rsvpCounts.get(eventId) ?? { YES: 0, NO: 0, MAYBE: 0 };
@@ -83,8 +91,12 @@ export function createHttpEventApi(options: HttpClientOptions): EventApi {
       return call<EventItem>('POST', `/api/events/${encodeURIComponent(eventId)}/cancel`);
     },
 
-    putRsvp(eventId: string, status: RsvpStatus) {
-      return call<Rsvp>('PUT', `/api/events/${encodeURIComponent(eventId)}/rsvp`, { status });
+    async putRsvp(eventId: string, status: RsvpStatus) {
+      const result = await call<Rsvp>('PUT', `/api/events/${encodeURIComponent(eventId)}/rsvp`, {
+        status,
+      });
+      myRsvps.set(myKey(eventId), result.status);
+      return result;
     },
 
     async listRsvps(eventId: string, opts = {}) {
@@ -97,6 +109,9 @@ export function createHttpEventApi(options: HttpClientOptions): EventApi {
         })}`,
       );
       rsvpCounts.set(eventId, summary.counts);
+      const userId = decodeJwtUser(options.getAccessToken())?.id;
+      const mine = summary.items.find((rsvp) => rsvp.userId === userId);
+      if (mine) myRsvps.set(myKey(eventId), mine.status);
       return summary;
     },
 

@@ -88,6 +88,7 @@ test('real expense lifecycle, three split modes, history, reload, payment retry 
         .fill(amounts[i]);
     await form.getByRole('button', { name: 'Save expense' }).click();
     await expect(form).toHaveCount(0);
+    await page.goto(path);
     await expect(page.getByRole('heading', { name: description, exact: true })).toBeVisible();
   };
   await add('Dinner', 'EQUAL', '12.00');

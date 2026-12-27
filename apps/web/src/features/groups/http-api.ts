@@ -26,6 +26,20 @@ export type HttpGroupApiOptions = HttpClientOptions & {
   getCurrentUserName?: () => string | null;
 };
 
+// The Docker web server forwards local emulator objects through the app origin.
+// This also lets phones use photos without connecting to their own localhost.
+export function photoStorageUrl(url: string, localProxy = Boolean(import.meta.env?.PROD)): string {
+  const parsed = new URL(url);
+  if (
+    localProxy &&
+    parsed.origin === 'http://s3.localhost.floci.io:4566' &&
+    parsed.pathname.startsWith('/kokom-photos/')
+  ) {
+    return `/_storage${parsed.pathname}${parsed.search}`;
+  }
+  return url;
+}
+
 /**
  * Real gateway HTTP client implementing all 19 group-service routes from openapi-group.yaml.
  * Drop-in replacement for createFakeGroupApi() in M2-INT-01 / production builds.
@@ -210,13 +224,14 @@ export function createHttpGroupApi(options: HttpGroupApiOptions): GroupApi {
       );
     },
 
-    requestPhotoUploadUrl(groupId: string, input: RequestUploadUrlInput) {
-      return requestJson<{ uploadUrl: string; objectKey: string }>(
+    async requestPhotoUploadUrl(groupId: string, input: RequestUploadUrlInput) {
+      const result = await requestJson<{ uploadUrl: string; objectKey: string }>(
         options,
         'POST',
         `/api/groups/${encodeURIComponent(groupId)}/photos/upload-url`,
         { mimeType: input.mimeType, sizeBytes: input.sizeBytes },
       );
+      return { ...result, uploadUrl: photoStorageUrl(result.uploadUrl) };
     },
 
     confirmPhoto(groupId: string, input: ConfirmPhotoInput) {
@@ -247,12 +262,13 @@ export function createHttpGroupApi(options: HttpGroupApiOptions): GroupApi {
       return page;
     },
 
-    getPhotoDownloadUrl(photoId: string) {
-      return requestJson<{ downloadUrl: string }>(
+    async getPhotoDownloadUrl(photoId: string) {
+      const result = await requestJson<{ downloadUrl: string }>(
         options,
         'GET',
         `/api/photos/${encodeURIComponent(photoId)}/download-url`,
       );
+      return { ...result, downloadUrl: photoStorageUrl(result.downloadUrl) };
     },
 
     deletePhoto(photoId: string) {
@@ -292,6 +308,6 @@ export async function uploadPhotoToPresignedUrl(
     body: file,
   });
   if (!response.ok) {
-    throw new Error(`Presigned MinIO upload failed with HTTP ${response.status}`);
+    throw new Error(`Photo upload failed (${response.status}). Please try again.`);
   }
 }
