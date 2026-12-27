@@ -125,6 +125,7 @@ test('two members exchange live text and recorded voice, reload, retry and prese
     ).toHaveCount(1, { timeout: 15000 });
     await page.getByRole('button', { name: 'Record voice message' }).click();
     await expect(page.getByText(/Recording \d+s/)).toBeVisible();
+    await expect(page.getByRole('img', { name: 'Microphone volume waveform' })).toBeVisible();
     await delay(1600);
     await page.getByRole('button', { name: 'Stop & preview' }).click();
     await expect(page.getByText('Voice note preview')).toBeVisible();
@@ -134,10 +135,15 @@ test('two members exchange live text and recorded voice, reload, retry and prese
     });
     await bobPage.getByRole('button', { name: /Play voice note/ }).click();
     const audio = bobPage.locator('.chat-bubble audio');
-    await expect(audio).toBeVisible();
+    await expect(audio).toHaveCount(1);
+    await expect(bobPage.locator('.voice-waveform span')).toHaveCount(40);
     await expect.poll(() => audio.evaluate((el) => el.readyState)).toBeGreaterThanOrEqual(1);
     await audio.evaluate((el) => el.play());
     await expect.poll(() => audio.evaluate((el) => el.currentTime)).toBeGreaterThan(0);
+    await bobPage.getByRole('button', { name: 'Playback speed 1 times', exact: true }).click();
+    await expect.poll(() => audio.evaluate((el) => el.playbackRate)).toBe(1.5);
+    await bobPage.getByRole('slider', { name: 'Seek voice note' }).fill('0.5');
+    await expect.poll(() => audio.evaluate((el) => el.currentTime)).toBeGreaterThanOrEqual(0.5);
     await page.reload();
     await expect(
       page.locator('.chat-bubble').getByText('Hello from Alice', { exact: true }),

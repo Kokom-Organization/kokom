@@ -122,6 +122,8 @@ function AppRoutes({ userId, admin }: { userId: string; admin: boolean }) {
 function Shell() {
   const location = useLocation();
   const inCall = /^\/groups\/[^/]+\/calls\/[^/]+\/?$/.test(location.pathname);
+  const inChat =
+    /^\/groups\/[^/]+\/?$/.test(location.pathname) && location.pathname !== '/groups/new';
   const tokens = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const [demoUser, setDemoUser] = useState<string | null>(DUMMY_USERS[0].id);
   const fakeGroups = useMemo(() => createFakeGroupApi(), []);
@@ -223,7 +225,10 @@ function Shell() {
               <ExpenseApiProvider value={expenses}>
                 <CallApiProvider value={calls}>
                   <ChatContext.Provider value={chat}>
-                    <div className="kg-shell" key={userId || 'signed-out'}>
+                    <div
+                      className={`kg-shell${inChat ? ' chat-shell' : ''}`}
+                      key={userId || 'signed-out'}
+                    >
                       <AppHeader signedIn={Boolean(userId)} admin={Boolean(admin)} />
                       {!REAL && (
                         <label className="kg-user-switch">
@@ -254,7 +259,7 @@ function Shell() {
                           <AppRoutes userId={userId} admin={Boolean(admin)} />
                         </Suspense>
                       </main>
-                      {userId && !inCall && <MobileDock />}
+                      {userId && !inCall && !inChat && <MobileDock />}
                     </div>
                   </ChatContext.Provider>
                 </CallApiProvider>

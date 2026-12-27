@@ -1,5 +1,44 @@
 import { useEffect, useRef, useState } from 'react';
 
+function RecordingWaveform({ stream }: { stream: MediaStream }) {
+  const [levels, setLevels] = useState<number[]>(Array(24).fill(0));
+  useEffect(() => {
+    let context: AudioContext | undefined;
+    let source: MediaStreamAudioSourceNode | undefined;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    try {
+      context = new AudioContext();
+      void context.resume().catch(() => {});
+      source = context.createMediaStreamSource(stream);
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 512;
+      source.connect(analyser);
+      const samples = new Float32Array(analyser.fftSize);
+      timer = setInterval(() => {
+        analyser.getFloatTimeDomainData(samples);
+        const rms = Math.sqrt(
+          samples.reduce((sum, value) => sum + value * value, 0) / samples.length,
+        );
+        setLevels((old) => [...old.slice(1), Math.min(1, rms * 5)]);
+      }, 80);
+    } catch {
+      // Recording still works if live audio analysis is unavailable.
+    }
+    return () => {
+      clearInterval(timer);
+      source?.disconnect();
+      void context?.close().catch(() => {});
+    };
+  }, [stream]);
+  return (
+    <div className="recording-waveform" aria-label="Microphone volume waveform" role="img">
+      {levels.map((level, index) => (
+        <span key={index} style={{ height: `${4 + level * 28}px` }} />
+      ))}
+    </div>
+  );
+}
+
 export function VoiceRecorder({
   onReady,
   disabled,
@@ -125,6 +164,7 @@ export function VoiceRecorder({
           <span role="status" className="chat-recording">
             ● Recording {seconds}s / 120s
           </span>
+          {active.current && <RecordingWaveform stream={active.current.stream} />}
           <button type="button" onClick={() => stop()}>
             Stop & preview
           </button>

@@ -10,8 +10,7 @@ export function GroupListPage() {
   const api = useGroupApi(),
     identity = useIdentityApi();
   const user = api.getCurrentUser();
-  const [search, setSearch] = useState(''),
-    [selected, setSelected] = useState('');
+  const [search, setSearch] = useState('');
   const list = useInfiniteQuery({
     queryKey: ['groups', user.id],
     initialPageParam: undefined as string | undefined,
@@ -28,7 +27,7 @@ export function GroupListPage() {
     group.name.toLowerCase().includes(search.trim().toLowerCase()),
   );
   const active = all.filter((group) => !group.disbandedAt);
-  const group = active.find((g) => g.id === selected) ?? active[0];
+  const group = active[0];
   const firstName = (me.data?.name ?? user.name).split(' ')[0];
   const target = (feature: string) => (group ? `/groups/${group.id}/${feature}` : '/groups/new');
   return (
@@ -48,22 +47,6 @@ export function GroupListPage() {
         </Link>
       </div>
       <ErrorBanner error={list.error ?? me.error} />
-      {active.length > 0 && (
-        <label className="ko-group-selector">
-          Your quick-access group
-          <select
-            aria-label="Quick access group"
-            value={group?.id ?? ''}
-            onChange={(e) => setSelected(e.target.value)}
-          >
-            {active.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
       <div className="ko-feature-grid">
         <Link to={target('calls')} className="ko-feature ko-feature-call">
           <div className="ko-feature-title">

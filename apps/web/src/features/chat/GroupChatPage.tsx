@@ -4,51 +4,31 @@ import { Link, useParams } from 'react-router-dom';
 import { useGroupApi } from '../groups/context.tsx';
 import { useChatApi, messageId, type Draft, type Message } from './api.tsx';
 import { VoiceRecorder } from './VoiceRecorder.tsx';
+import { VoiceNotePlayer as LocalAudio } from './VoiceNotePlayer.tsx';
 
-function LocalAudio({ blob }: { blob: Blob }) {
-  const [url, setUrl] = useState('');
-  useEffect(() => {
-    const value = URL.createObjectURL(blob);
-    setUrl(value);
-    return () => URL.revokeObjectURL(value);
-  }, [blob]);
-  return <audio controls src={url} preload="metadata" />;
-}
 function VoicePlayer({ message }: { message: Message }) {
   const api = useChatApi();
-  const [blob, setBlob] = useState<Blob | null>(null),
-    [error, setError] = useState(''),
-    [loading, setLoading] = useState(false);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  async function load() {
-    setLoading(true);
-    setError('');
-    try {
-      const data = await api.audio(message.id);
-      if (mounted.current) setBlob(data);
-    } catch (error) {
-      if (mounted.current) setError(error instanceof Error ? error.message : 'Playback failed');
-    } finally {
-      if (mounted.current) setLoading(false);
-    }
-  }
+  const voice = useQuery({
+    queryKey: ['voice-note', message.id],
+    queryFn: () => api.audio(message.id),
+    staleTime: Infinity,
+  });
   return (
     <div className="chat-voice">
-      {blob ? (
-        <LocalAudio blob={blob} />
+      {voice.data ? (
+        <LocalAudio blob={voice.data} durationMs={message.voice?.durationMs} />
       ) : (
-        <button type="button" disabled={loading} onClick={() => void load()}>
-          {loading ? 'Loading…' : '▶ Play voice note'} ·{' '}
-          {Math.ceil((message.voice?.durationMs ?? 0) / 1000)}s
-        </button>
+        <div className="voice-loading" role="status">
+          {voice.error ? (
+            <button type="button" onClick={() => void voice.refetch()}>
+              Retry voice note
+            </button>
+          ) : (
+            'Loading voice note…'
+          )}
+        </div>
       )}
-      {error && <p role="alert">{error}</p>}
+      {voice.error && <p role="alert">{voice.error.message}</p>}
     </div>
   );
 }
@@ -192,6 +172,9 @@ function Chat({ id }: { id: string }) {
       </aside>
       <div className="chat-panel">
         <header className="chat-header">
+          <Link to="/groups" className="chat-back" aria-label="Back to my groups">
+            ←
+          </Link>
           <div className="chat-mini-avatar">{group.data.name.slice(0, 1)}</div>
           <div>
             <h2>{group.data.name}</h2>
