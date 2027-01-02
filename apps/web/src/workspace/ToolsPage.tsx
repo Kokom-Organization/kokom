@@ -4,6 +4,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { ErrorBanner } from '../features/groups/components/ErrorBanner.tsx';
 import { useCallApi } from '../features/calls/context.tsx';
 import { CallHistoryDetails } from '../features/calls/CallHistoryDetails.tsx';
+import { CallAttendance } from '../features/calls/CallAttendance.tsx';
 import { useEventApi } from '../features/events/context.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { useWorkspaceGroups } from './groups.ts';
@@ -217,13 +218,25 @@ export function ToolsPage() {
       {section === 'calls' && (
         <div className="ws-agenda">
           {callRows.map(({ call: c, group: g }) => (
-            <Link className="ws-agenda-row" key={c.id} to={`/groups/${g.id}/calls`}>
-              <GroupAvatar name={g.name} id={g.id} />
-              <div>
-                <h2>{g.name}</h2>
-                <CallHistoryDetails call={c} />
+            <article className="ws-call-record" key={c.id} aria-label={`Call in ${g.name}`}>
+              <div className="ws-agenda-row">
+                <GroupAvatar name={g.name} id={g.id} image={g.avatarUrl} />
+                <div>
+                  <h2>{g.name}</h2>
+                  <CallHistoryDetails call={c} />
+                </div>
               </div>
-            </Link>
+              <CallAttendance call={c} />
+              {c.status !== 'ENDED' && (
+                <Link
+                  className="ws-call-join"
+                  to={`/groups/${g.id}/calls/${c.id}?video=${c.videoEnabled ? '1' : '0'}`}
+                  state={{ autoJoin: true }}
+                >
+                  Join ongoing call <Icon name="call" size={15} />
+                </Link>
+              )}
+            </article>
           ))}
         </div>
       )}
@@ -235,7 +248,7 @@ export function ToolsPage() {
               className="ws-tool-group"
               to={`/groups/${g.id}${section === 'media' && filter === 'album' ? '/album' : tool.suffix}${section === 'media' && filter === 'voice' ? '?kind=VOICE' : ''}`}
             >
-              <GroupAvatar name={g.name} id={g.id} />
+              <GroupAvatar name={g.name} id={g.id} image={g.avatarUrl} />
               <div>
                 <h2>{g.name}</h2>
                 <p>

@@ -144,10 +144,26 @@ test('login, profile edit, refresh rotation, logout, and admin suspend lifecycle
   const patched = await jsonRequest(`${baseUrl}/api/users/me`, {
     method: 'PATCH',
     headers: authHeader,
-    body: JSON.stringify({ name: 'Bobby' }),
+    body: JSON.stringify({
+      name: 'Bobby',
+      bio: 'Weekend walks and good coffee.',
+      avatarUrl:
+        'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRj0AAAAASUVORK5CYII=',
+    }),
   });
   assert.equal(patched.status, 200);
   assert.equal(patched.body.name, 'Bobby');
+  assert.equal(patched.body.bio, 'Weekend walks and good coffee.');
+  assert.ok(patched.body.avatarUrl.startsWith('data:image/png;base64,'));
+  const savedProfile = await jsonRequest(`${baseUrl}/api/auth/me`, { headers: authHeader });
+  assert.equal(savedProfile.body.avatarUrl, patched.body.avatarUrl);
+  assert.equal(savedProfile.body.bio, patched.body.bio);
+  const badPicture = await jsonRequest(`${baseUrl}/api/users/me`, {
+    method: 'PATCH',
+    headers: authHeader,
+    body: JSON.stringify({ avatarUrl: 'data:image/svg+xml;base64,PHN2Zz4=' }),
+  });
+  assert.equal(badPicture.status, 400);
 
   // Non-admin cannot hit admin endpoints.
   const denied = await jsonRequest(`${baseUrl}/api/admin/users`, { headers: authHeader });

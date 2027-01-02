@@ -1,4 +1,5 @@
 export type SecureAudience = {
+  avatarUrl?: string | null;
   userId: string;
   name: string;
   publicKey: string | null;

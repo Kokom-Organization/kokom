@@ -7,6 +7,7 @@ import { ErrorBanner } from '../features/groups/components/ErrorBanner.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { useWorkspaceGroups } from './groups.ts';
 import './profile.css';
+import { Avatar } from '../ui/Avatar.tsx';
 
 export function ProfilePage() {
   const api = useIdentityApi();
@@ -63,9 +64,9 @@ export function ProfilePage() {
         </div>
         <div className="ws-profile-details">
           <div className="ws-profile-toolbar">
-            <span className="ws-profile-avatar" aria-label={`${user.name}'s avatar`}>
+            <Avatar image={user.avatarUrl} name={user.name} className="ws-profile-avatar">
               {initials}
-            </span>
+            </Avatar>
             <button
               className="ki-btn"
               onClick={() => setEditing(!editing)}
@@ -78,8 +79,8 @@ export function ProfilePage() {
           </div>
           <h1 id="profile-name">{user.name}</h1>
           <p className="ws-profile-email">{user.email}</p>
-          <p className="ws-profile-intro">
-            Your corner of Kokom. Stay connected with your circles.
+          <p className="ws-profile-intro ws-profile-bio">
+            {user.bio || 'Add a bio to tell your circle a little about you.'}
           </p>
           <div className="ws-profile-stats">
             <Link to="/groups">
@@ -136,15 +137,6 @@ export function ProfilePage() {
                 Region
               </dt>
               <dd>{user.region}</dd>
-            </div>
-          )}
-          {user.organization && (
-            <div>
-              <dt>
-                <Icon name="groups" size={16} />
-                Organization
-              </dt>
-              <dd>{user.organization}</dd>
             </div>
           )}
         </dl>

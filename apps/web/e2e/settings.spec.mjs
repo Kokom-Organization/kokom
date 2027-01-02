@@ -54,6 +54,24 @@ test('profile save errors retain edits and a retry persists to the real account'
   const save = main.getByRole('button', { name: 'Save profile', exact: true });
   await name.fill('  Updated Settings  ');
   await phone.fill(phoneNumber);
+  await main
+    .getByRole('textbox', { name: 'Bio', exact: true })
+    .fill('A profile bio saved to my account.');
+  const picture = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 32;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#536795';
+    ctx.fillRect(0, 0, 32, 32);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  await main
+    .getByLabel('Profile picture', { exact: true })
+    .setInputFiles({
+      name: 'profile.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(picture, 'base64'),
+    });
   await save.click();
   await expect(main.getByRole('alert')).toContainText('Please try saving again.');
   await expect(name).toHaveValue('  Updated Settings  ');
@@ -65,7 +83,11 @@ test('profile save errors retain edits and a retry persists to the real account'
   await page.reload();
   await expect(name).toHaveValue('Updated Settings');
   await expect(phone).toHaveValue(phoneNumber);
-  await expect(main.getByRole('textbox')).toHaveCount(2);
+  await expect(main.getByRole('textbox')).toHaveCount(3);
+  await expect(main.getByRole('textbox', { name: 'Bio', exact: true })).toHaveValue(
+    'A profile bio saved to my account.',
+  );
+  await expect(main.locator('.app-picture-preview img')).toBeVisible();
   await expect(
     main.getByText(/Effective Rules|Submit a Report|registration\.minAge|ACTIVE/),
   ).toHaveCount(0);

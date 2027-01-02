@@ -26,6 +26,18 @@ export function createDependencies(config: Config) {
     serviceName: 'IdentityService',
   });
   return {
+    async names(userIds: string[], authorization: string) {
+      const profiles: Array<{ id: string; name: string }> = [];
+      for (let offset = 0; offset < userIds.length; offset += 100) {
+        const result = await identity.call<object, { users: Array<{ id: string; name: string }> }>(
+          'getUsers',
+          { userIds: userIds.slice(offset, offset + 100) },
+          { authorization },
+        );
+        profiles.push(...result.users.map((user) => ({ id: user.id, name: user.name })));
+      }
+      return profiles;
+    },
     async member(groupId: string, userId: string, authorization: string) {
       const result = await group.call<object, { isMember: boolean }>(
         'isMember',

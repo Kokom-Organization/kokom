@@ -92,6 +92,16 @@ export function createGroupService(deps: GroupServiceDependencies) {
       return deps.groupRepo.renameGroup(groupId, trimmed);
     },
 
+    async updateProfile(user: AuthenticatedUser, groupId: string, avatarUrl: string | null) {
+      const group = await requireGroup(groupId);
+      await requireMember(groupId, user.id);
+      if (group.ownerId !== user.id)
+        throw new AppError('FORBIDDEN', 'Only the group owner can change the group picture');
+      if (group.disbandedAt)
+        throw new AppError('RULE_VIOLATION', 'Cannot change a disbanded group');
+      return deps.groupRepo.setGroupAvatar(groupId, avatarUrl);
+    },
+
     async listMembers(
       user: AuthenticatedUser,
       groupId: string,
@@ -108,11 +118,13 @@ export function createGroupService(deps: GroupServiceDependencies) {
         { authorization },
       );
       const names = new Map(profiles.map((profile) => [profile.id, profile.name]));
+      const pictures = new Map(profiles.map((profile) => [profile.id, profile.avatarUrl]));
       return {
         ...result,
         items: result.items.map((member) => ({
           ...member,
           name: names.get(member.userId) ?? null,
+          avatarUrl: pictures.get(member.userId) || null,
         })),
       };
     },

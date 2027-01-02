@@ -108,6 +108,14 @@ export function createTestStores() {
       return { ...group };
     },
 
+    async setGroupAvatar(id, avatarUrl) {
+      const group = groups.get(id);
+      if (!group) throw new AppError('NOT_FOUND', 'Group not found');
+      group.avatarUrl = avatarUrl;
+      group.updatedAt = new Date();
+      return { ...group };
+    },
+
     async disbandGroup(id, disbandedAt) {
       const group = groups.get(id);
       if (!group) throw new AppError('NOT_FOUND', 'Group not found');

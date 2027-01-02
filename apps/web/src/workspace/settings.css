@@ -393,3 +393,12 @@
     font-size: 11px;
   }
 }
+.ws-settings-inbox {
+  border-top: 1px solid var(--ws-line);
+  padding-top: 24px;
+  margin-top: 16px;
+}
+.ws-app .ws-settings-inbox > .kg-page {
+  padding: 0;
+  max-width: none;
+}

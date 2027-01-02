@@ -4,6 +4,7 @@ import { Icon } from '../ui/Icon.tsx';
 
 export type MenuPosition = { x: number; y: number; anchor: HTMLElement };
 export type MenuChat = {
+  avatarUrl?: string | null;
   id: string;
   name: string;
   href: string;

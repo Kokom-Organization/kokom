@@ -17,6 +17,8 @@ model User {
   phone        String?        @unique
   passwordHash String         @map("password_hash")
   name         String
+  avatarUrl    String?        @map("avatar_url")
+  bio          String         @default("") @db.VarChar(280)
   dateOfBirth  DateTime       @map("date_of_birth") @db.Date
   region       String?
   organization String?

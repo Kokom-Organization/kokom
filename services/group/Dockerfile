@@ -9,6 +9,7 @@ COPY packages/auth-verify ./packages/auth-verify
 COPY packages/rules ./packages/rules
 COPY packages/grpc ./packages/grpc
 COPY packages/testing ./packages/testing
+COPY packages/common ./packages/common
 COPY services/group ./services/group
 RUN pnpm install --frozen-lockfile --filter @kokom/group...
 RUN pnpm --filter @kokom/group build

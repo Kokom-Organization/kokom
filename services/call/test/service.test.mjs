@@ -82,6 +82,47 @@ function fixture() {
   };
   return { deps, values, calls, call, service: createCallService(deps) };
 }
+test('history resolves actual attendee names after membership authorization', async () => {
+  const f = fixture();
+  f.call.participants = [
+    { userId: actor.id, joinedAt: new Date(), leftAt: null },
+    { userId: 'former-member', joinedAt: new Date(), leftAt: new Date() },
+    { userId: actor.id, joinedAt: new Date(), leftAt: null },
+  ];
+  let lookups = 0;
+  f.deps.names = async (ids, authorization) => {
+    lookups++;
+    assert.deepEqual(ids, [actor.id, 'former-member']);
+    assert.equal(authorization, actor.authorization);
+    return [
+      { id: actor.id, name: 'Alice' },
+      { id: 'former-member', name: 'Bob' },
+    ];
+  };
+  const history = await f.service.history(input.groupId, actor, { limit: 20 });
+  assert.deepEqual(
+    history.items[0].participants.map((person) => person.name),
+    ['Alice', 'Bob', 'Alice'],
+  );
+  f.deps.member = async () => {
+    throw Object.assign(new Error('Not a member'), { code: 'FORBIDDEN' });
+  };
+  await assert.rejects(f.service.history(input.groupId, actor, { limit: 20 }), {
+    code: 'FORBIDDEN',
+  });
+  assert.equal(lookups, 1);
+});
+
+test('history remains available when participant names cannot be resolved', async () => {
+  const f = fixture();
+  f.call.participants = [{ userId: actor.id, joinedAt: new Date(), leftAt: null }];
+  f.deps.names = async () => {
+    throw new Error('Identity service unavailable');
+  };
+  const history = await f.service.history(input.groupId, actor, { limit: 20 });
+  assert.equal(history.items[0].participants[0].name, null);
+});
+
 test('start checks membership and rules and rejects initiator impersonation', async () => {
   const f = fixture();
   await assert.rejects(f.service.start({ ...input, initiatorId: 'other' }, actor), {

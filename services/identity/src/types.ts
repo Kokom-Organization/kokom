@@ -12,6 +12,8 @@ export interface AuthenticatedUser {
 }
 
 export interface UserEntity {
+  avatarUrl?: string | null;
+  bio?: string;
   id: string;
   email: string;
   phone: string | null;
@@ -27,6 +29,8 @@ export interface UserEntity {
 }
 
 export interface PublicUserDto {
+  avatarUrl?: string | null;
+  bio?: string;
   id: string;
   name: string;
   email: string;
@@ -146,6 +150,8 @@ export interface PageResult<T> {
 
 export function toPublicUser(user: UserEntity): PublicUserDto {
   return {
+    avatarUrl: user.avatarUrl ?? null,
+    bio: user.bio ?? '',
     id: user.id,
     name: user.name,
     email: user.email,

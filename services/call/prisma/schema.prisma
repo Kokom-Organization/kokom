@@ -17,6 +17,8 @@ model Call {
   maxParticipants Int @map("max_participants")
   status String @default("RINGING")
   startedAt DateTime? @map("started_at") @db.Timestamptz(6)
+  answeredAt DateTime? @map("answered_at") @db.Timestamptz(6)
+  endReason String? @map("end_reason")
   endedAt DateTime? @map("ended_at") @db.Timestamptz(6)
   expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
   ringNotifiedAt DateTime? @map("ring_notified_at") @db.Timestamptz(6)

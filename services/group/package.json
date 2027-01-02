@@ -25,6 +25,7 @@
     "@aws-sdk/s3-request-presigner": "^3.1196.0",
     "@grpc/grpc-js": "^1.14.7",
     "@kokom/auth-verify": "workspace:*",
+    "@kokom/common": "workspace:^",
     "@kokom/grpc": "workspace:*",
     "@kokom/rules": "workspace:*",
     "@prisma/client": "6.19.0",

@@ -2,6 +2,7 @@ import type { PrismaClient } from '#prisma';
 import { AppError, type PaginationInput } from '../adapters/common.ts';
 
 export type GroupRecord = {
+  avatarUrl?: string | null;
   id: string;
   name: string;
   ownerId: string;
@@ -42,6 +43,7 @@ export interface GroupRepository {
   listAllGroups(page: PaginationInput): Promise<GroupRecord[]>;
   findGroupById(id: string): Promise<GroupRecord | null>;
   renameGroup(id: string, name: string): Promise<GroupRecord>;
+  setGroupAvatar(id: string, avatarUrl: string | null): Promise<GroupRecord>;
   disbandGroup(id: string, disbandedAt: Date): Promise<GroupRecord>;
   wasMember(groupId: string, userId: string): Promise<boolean>;
   findMembership(groupId: string, userId: string): Promise<MembershipRecord | null>;
@@ -122,6 +124,10 @@ export function createGroupRepository(prisma: PrismaClient): GroupRepository {
         where: { id },
         data: { name },
       });
+    },
+
+    async setGroupAvatar(id, avatarUrl) {
+      return prisma.group.update({ where: { id }, data: { avatarUrl } });
     },
 
     async disbandGroup(id, disbandedAt) {

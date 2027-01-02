@@ -28,6 +28,8 @@ export class IdentityApiError extends Error {
 }
 
 export interface IdentityUser {
+  avatarUrl?: string | null;
+  bio?: string;
   id: string;
   name: string;
   email: string;
@@ -108,7 +110,12 @@ export interface IdentityApi {
   login(input: { email: string; password: string }): Promise<AuthTokens>;
   logout(): Promise<void>;
   getMe(): Promise<IdentityUser>;
-  updateMe(input: { name?: string; phone?: string | null }): Promise<IdentityUser>;
+  updateMe(input: {
+    name?: string;
+    phone?: string | null;
+    avatarUrl?: string | null;
+    bio?: string;
+  }): Promise<IdentityUser>;
   getEffectiveRules(): Promise<Record<string, boolean | number>>;
   createReport(input: {
     targetType: ReportTargetType;

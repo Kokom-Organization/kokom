@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+export { isAvatarImage, MAX_AVATAR_LENGTH } from './avatar.ts';
 import { Router, type ErrorRequestHandler, type RequestHandler } from 'express';
 import pino from 'pino';
 import type { DestinationStream } from 'pino';

@@ -1,0 +1,70 @@
+.app-avatar {
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.app-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border-radius: inherit;
+}
+.app-picture-picker {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 16px 0;
+}
+.app-picture-preview {
+  display: grid;
+  place-items: center;
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  background: var(--ws-selected);
+  color: var(--ws-accent);
+  font-size: 24px;
+  font-weight: 700;
+}
+.app-picture-picker > div {
+  min-width: 0;
+}
+.app-picture-picker strong {
+  font-size: 13px;
+}
+.app-picture-picker p {
+  margin: 4px 0 10px;
+  color: var(--ws-muted);
+  font-size: 12px;
+}
+.app-picture-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.app-remove-picture {
+  background: none;
+  border: 0;
+  color: var(--ws-danger);
+  padding: 5px 0;
+  font-size: 12px;
+}
+.app-picture-picker .app-picture-error {
+  color: var(--ws-danger);
+  margin-top: 10px;
+}
+.ws-profile-bio {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 450px) {
+  .app-picture-picker {
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .app-picture-preview {
+    width: 64px;
+    height: 64px;
+  }
+}

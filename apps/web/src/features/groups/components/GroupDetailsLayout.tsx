@@ -5,6 +5,8 @@ import { Icon } from '../../../ui/Icon.tsx';
 import { useGroupApi } from '../context.tsx';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { InviteModal } from './InviteModal.tsx';
+import { useStartCall } from '../../calls/useStartCall.ts';
+import { Avatar } from '../../../ui/Avatar.tsx';
 
 export function GroupDetailsLayout({
   children,
@@ -14,6 +16,7 @@ export function GroupDetailsLayout({
   financialFallback?: boolean;
 }) {
   const { id = '' } = useParams();
+  const call = useStartCall(id);
   const api = useGroupApi();
   const user = api.getCurrentUser();
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -74,9 +77,9 @@ export function GroupDetailsLayout({
         </Link>
       </div>
       <header className="group-profile">
-        <div className="group-profile-avatar" aria-hidden="true">
+        <Avatar image={data.avatarUrl} name={data.name} className="group-profile-avatar" decorative>
           {initials}
-        </div>
+        </Avatar>
         <h1>{data.name}</h1>
         <p className="group-profile-meta">
           Group
@@ -94,12 +97,17 @@ export function GroupDetailsLayout({
             </span>
             Message
           </Link>
-          <Link to={`/groups/${id}/calls`}>
+          <button
+            type="button"
+            aria-label="Call group"
+            disabled={Boolean(data.disbandedAt) || call.isPending}
+            onClick={call.start}
+          >
             <span>
               <Icon name="call" size={23} />
             </span>
-            Calls
-          </Link>
+            {call.isPending ? 'Calling…' : 'Call'}
+          </button>
           <Link to={`/groups/${id}/expenses`}>
             <span>
               <Icon name="wallet" size={23} />
@@ -122,6 +130,7 @@ export function GroupDetailsLayout({
             </Link>
           )}
         </nav>
+        <ErrorBanner error={call.error} onDismiss={call.reset} />
       </header>
       <nav className="group-tabs" aria-label="Group sections">
         {['members', 'photos', 'expenses', 'events', 'location', 'settings'].map((tab) => (

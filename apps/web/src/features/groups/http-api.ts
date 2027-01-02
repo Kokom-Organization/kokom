@@ -132,6 +132,15 @@ export function createHttpGroupApi(options: HttpGroupApiOptions): GroupApi {
       });
     },
 
+    updateGroupProfile(groupId, avatarUrl) {
+      return requestJson<Group>(
+        options,
+        'PATCH',
+        `/api/groups/${encodeURIComponent(groupId)}/profile`,
+        { avatarUrl },
+      );
+    },
+
     async listMembers(groupId: string, cursor?: string, limit = 20) {
       const page = await requestJson<PageResult<Membership>>(
         options,

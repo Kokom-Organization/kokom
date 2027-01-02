@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { PicturePicker } from '../../../ui/PicturePicker.tsx';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useGroupApi } from '../context.tsx';
@@ -28,6 +29,15 @@ export function GroupDashboardPage() {
       void client.invalidateQueries({ queryKey: ['groups'] });
     },
   });
+  const picture = useMutation({
+    mutationFn: (avatarUrl: string | null) => api.updateGroupProfile(id, avatarUrl),
+    onSuccess: (updated) => {
+      client.setQueryData(['group', id, user.id], updated);
+      setNotice('Group picture updated.');
+      void client.invalidateQueries({ queryKey: ['groups'] });
+      void client.invalidateQueries({ queryKey: ['group', id] });
+    },
+  });
   const leave = useMutation({
     mutationFn: () => api.leaveGroup(id),
     onSuccess: () => {
@@ -47,7 +57,7 @@ export function GroupDashboardPage() {
     <section className="kg-page group-settings">
       <h2>Group settings</h2>
       <p className="kg-muted">The details that make this space yours.</p>
-      <ErrorBanner error={rename.error ?? leave.error} />
+      <ErrorBanner error={picture.error ?? rename.error ?? leave.error} />
       {notice && (
         <p className="kg-alert kg-alert-success" role="status">
           {notice}
@@ -63,6 +73,15 @@ export function GroupDashboardPage() {
           <dd>{new Date(data.createdAt).toLocaleDateString(undefined, { dateStyle: 'long' })}</dd>
         </div>
       </dl>
+      {owner && !data.disbandedAt && (
+        <PicturePicker
+          value={data.avatarUrl}
+          name={data.name}
+          label="Group profile picture"
+          disabled={picture.isPending}
+          onChange={(value) => picture.mutate(value)}
+        />
+      )}
       {owner && !data.disbandedAt && (
         <form className="group-settings-form" onSubmit={submit} aria-label="Rename group">
           <label className="kg-field">

@@ -247,6 +247,19 @@ export function createFakeGroupApi(options: FakeGroupApiOptions = {}): GroupApi 
       return { ...group };
     },
 
+    async updateGroupProfile(groupId, avatarUrl) {
+      await wait();
+      const user = currentUser();
+      const group = requireGroup(groupId);
+      requireMember(groupId, user.id);
+      if (group.ownerId !== user.id)
+        fail(403, 'FORBIDDEN', 'Only the group owner can change the group picture');
+      if (group.disbandedAt) fail(422, 'RULE_VIOLATION', 'Cannot change a disbanded group');
+      group.avatarUrl = avatarUrl;
+      group.updatedAt = now().toISOString();
+      return { ...group };
+    },
+
     async listMembers(groupId: string, cursor?: string, limit = 20) {
       await wait();
       const user = currentUser();

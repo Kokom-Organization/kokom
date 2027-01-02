@@ -1,0 +1,73 @@
+.chat-call-entry {
+  width: min(100%, 420px);
+  margin: 16px auto;
+  padding: 16px;
+  border: 1px solid var(--ws-line);
+  border-radius: 16px;
+  background: var(--ws-panel);
+  color: var(--ws-text);
+  box-shadow: 0 2px 8px #00000005;
+}
+.chat-call-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.chat-call-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--ws-raised);
+  color: var(--ws-accent);
+}
+.chat-call-heading > div {
+  flex: 1;
+  min-width: 0;
+}
+.chat-call-heading strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.chat-call-heading p {
+  margin: 4px 0 0;
+  color: var(--ws-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.chat-call-heading time {
+  color: var(--ws-muted);
+  font-size: 11px;
+  align-self: flex-start;
+  white-space: nowrap;
+}
+.chat-call-entry.is-missed .chat-call-icon {
+  color: var(--ws-danger);
+  background: var(--ws-danger-bg);
+}
+.chat-call-people {
+  margin-top: 12px;
+  font-size: 12px;
+}
+.chat-call-people > summary {
+  cursor: pointer;
+  color: var(--ws-accent);
+}
+.chat-call-people .ws-call-attendance {
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.chat-call-join {
+  display: block;
+  margin-top: 12px;
+  padding: 9px;
+  border-radius: 10px;
+  background: var(--ws-action);
+  color: #fff;
+  text-align: center;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+}

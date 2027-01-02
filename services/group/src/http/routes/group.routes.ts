@@ -12,6 +12,7 @@ export function createGroupRoutes(groupService: GroupService, auth: AuthVerifier
   router.get('/api/groups', requireAuth, controller.listMyGroups);
   router.get('/api/groups/:id', requireAuth, controller.getGroup);
   router.patch('/api/groups/:id', requireAuth, controller.renameGroup);
+  router.patch('/api/groups/:id/profile', requireAuth, controller.updateProfile);
   router.get('/api/groups/:id/members', requireAuth, controller.listMembers);
   router.delete('/api/groups/:id/members/:userId', requireAuth, controller.removeMember);
   router.post('/api/groups/:id/leave', requireAuth, controller.leaveGroup);

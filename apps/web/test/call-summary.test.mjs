@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { callSummary } from '../src/features/calls/summary.ts';
+import { callSummary, callAttendees } from '../src/features/calls/summary.ts';
 
 const call = {
   startedAt: '2027-01-01T10:00:00Z',
@@ -12,6 +12,35 @@ const call = {
     { userId: 'alice', joinedAt: '2027-01-01T10:01:00Z' },
   ],
 };
+test('attendance groups rejoined sessions by person and preserves join and departure times', () => {
+  const people = callAttendees({
+    ...call,
+    participants: [
+      { userId: 'alice', name: 'Alice', joinedAt: '2027-01-01T10:01:00Z', leftAt: null },
+      {
+        userId: 'bob',
+        name: 'Bob',
+        joinedAt: '2027-01-01T10:00:05Z',
+        leftAt: '2027-01-01T10:02:00Z',
+      },
+      { userId: 'alice', name: 'Alice', joinedAt: call.startedAt, leftAt: '2027-01-01T10:00:30Z' },
+    ],
+  });
+  assert.equal(people.length, 2);
+  assert.equal(people[0].name, 'Alice');
+  assert.equal(people[0].sessions, 2);
+  assert.equal(people[0].joinedAt, call.startedAt);
+  assert.equal(people[0].leftAt, call.endedAt);
+  assert.equal(people[0].present, false);
+  assert.equal(people[1].name, 'Bob');
+  const live = callAttendees({
+    ...call,
+    status: 'ACTIVE',
+    endedAt: null,
+    participants: [{ userId: 'alice', name: 'Alice', joinedAt: call.startedAt, leftAt: null }],
+  });
+  assert.equal(live[0].present, true);
+});
 test('call summary counts unique people, preserves recorded start, and shows fractional minutes', () => {
   const summary = callSummary(call);
   assert.equal(summary.joined, 2);

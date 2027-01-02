@@ -30,6 +30,8 @@ export interface CreateUserInput {
 }
 
 export interface UpdateUserInput {
+  avatarUrl?: string | null;
+  bio?: string;
   name?: string;
   phone?: string | null;
 }
@@ -120,6 +122,8 @@ function parseDateOnly(value: string): Date {
 }
 
 function mapUser(row: {
+  avatarUrl?: string | null;
+  bio?: string;
   id: string;
   email: string;
   phone: string | null;
@@ -134,6 +138,8 @@ function mapUser(row: {
   updatedAt: Date;
 }): UserEntity {
   return {
+    avatarUrl: row.avatarUrl ?? null,
+    bio: row.bio ?? '',
     id: row.id,
     email: row.email,
     phone: row.phone,
@@ -256,6 +262,8 @@ export function createPrismaIdentityRepository(db: PrismaClient): IdentityReposi
           data: {
             ...(input.name !== undefined ? { name: input.name } : {}),
             ...(input.phone !== undefined ? { phone: input.phone } : {}),
+            ...(input.avatarUrl !== undefined ? { avatarUrl: input.avatarUrl } : {}),
+            ...(input.bio !== undefined ? { bio: input.bio } : {}),
             updatedAt: new Date(),
           },
         });

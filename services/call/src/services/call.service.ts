@@ -12,6 +12,10 @@ export function createCallService(deps: {
   rules: Pick<RulesClient, 'get'>;
   member: (groupId: string, userId: string, authorization: string) => Promise<void>;
   ring: (groupId: string, userId: string, authorization: string) => Promise<void>;
+  names?: (
+    userIds: string[],
+    authorization: string,
+  ) => Promise<Array<{ id: string; name: string }>>;
   serverUrl: string;
   warn: (event: string) => void;
   now?: () => Date;
@@ -134,11 +138,48 @@ export function createCallService(deps: {
     },
     async history(groupId: string, actor: Actor, page: Pagination) {
       await member(groupId, actor);
-      return buildPage(await deps.repo.list(groupId, page), page.limit);
+      const history = buildPage(await deps.repo.list(groupId, page), page.limit);
+      const ids = [
+        ...new Set(
+          history.items.flatMap((call) => (call.participants ?? []).map((person) => person.userId)),
+        ),
+      ];
+      if (!ids.length || !deps.names) return history;
+      let profiles: Array<{ id: string; name: string }> = [];
+      try {
+        profiles = await deps.names(ids, actor.authorization);
+      } catch {
+        deps.warn('call_participant_names_unavailable');
+      }
+      const names = new Map(profiles.map((profile) => [profile.id, profile.name]));
+      return {
+        ...history,
+        items: history.items.map((call) => ({
+          ...call,
+          participants: call.participants.map((person) => ({
+            ...person,
+            name: names.get(person.userId) ?? null,
+          })),
+        })),
+      };
+    },
+    async get(id: string, actor: Actor) {
+      await find(id, actor);
+      await deps.repo.enforceLifecycle(id, now());
+      return deps.repo.details(id);
     },
     webhook: (event: RoomEvent) => deps.repo.webhook(event),
     async maintain() {
       const pending = await deps.repo.pending();
+      if (deps.repo.enforceLifecycle) {
+        for (const call of pending) {
+          try {
+            Object.assign(call, await deps.repo.enforceLifecycle(call.id, now()));
+          } catch {
+            deps.warn('call_lifecycle_retry');
+          }
+        }
+      }
       // Persist all elapsed deadlines before slower media cleanup/reconciliation.
       for (const call of pending)
         if (call.status !== 'ENDED' && call.expiresAt <= now()) {

@@ -45,6 +45,7 @@ export function createSecureApi(options: HttpClientOptions) {
           items: Array<{
             id: string;
             peer: string;
+            avatarUrl?: string | null;
             name: string;
             latestAt?: string | null;
             latestSenderId?: string | null;

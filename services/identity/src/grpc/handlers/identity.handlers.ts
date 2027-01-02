@@ -15,6 +15,8 @@ export interface IdentityGrpcDependencies {
 }
 
 interface ProtoUser {
+  avatarUrl: string;
+  bio: string;
   id: string;
   name: string;
   email: string;
@@ -28,6 +30,8 @@ interface ProtoUser {
 
 function toProtoUser(user: UserEntity): ProtoUser {
   return {
+    avatarUrl: user.avatarUrl ?? '',
+    bio: user.bio ?? '',
     id: user.id,
     name: user.name,
     email: user.email,

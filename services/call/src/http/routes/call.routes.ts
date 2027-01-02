@@ -16,6 +16,7 @@ export function callRoutes(controller: ReturnTypeController, auth: AuthVerifier)
   });
   router.post('/api/groups/:id/calls', controller.start);
   router.get('/api/groups/:id/calls', controller.history);
+  router.get('/api/calls/:id', controller.get);
   router.post('/api/calls/:id/token', controller.token);
   router.post('/api/calls/:id/leave', controller.leave);
   router.post('/api/calls/:id/end', controller.end);

@@ -1,5 +1,6 @@
 import type { RequestHandler } from 'express';
 import { z } from 'zod';
+import { isAvatarImage, MAX_AVATAR_LENGTH } from '@kokom/common';
 import type { AuthService } from '../../services/auth.service.ts';
 import { getRequestUser } from './validation.ts';
 
@@ -26,9 +27,16 @@ const updateProfileSchema = z
   .object({
     name: z.string().trim().min(1).max(120).optional(),
     phone: z.string().trim().min(5).max(32).nullable().optional(),
+    avatarUrl: z
+      .string()
+      .max(MAX_AVATAR_LENGTH)
+      .refine(isAvatarImage, 'Choose a valid JPEG, PNG or WebP profile picture')
+      .nullable()
+      .optional(),
+    bio: z.string().trim().max(280).optional(),
   })
-  .refine((data) => data.name !== undefined || data.phone !== undefined, {
-    message: 'At least one field (name or phone) is required',
+  .refine((data) => Object.values(data).some((value) => value !== undefined), {
+    message: 'At least one profile field is required',
   });
 
 export function createAuthController(auth: AuthService) {

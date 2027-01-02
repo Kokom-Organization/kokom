@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ConnectionState, Room, RoomEvent, Track, type Participant } from 'livekit-client';
 import { useCallApi } from './context.tsx';
@@ -7,6 +7,8 @@ import { useGroupApi } from '../groups/context.tsx';
 import { Icon } from '../../ui/Icon.tsx';
 import { callErrorMessage, callServerProblem } from './connection.ts';
 import { useSecureApi } from '../secure/api.tsx';
+import { callEndMessage } from './status.ts';
+import { Avatar } from '../../ui/Avatar.tsx';
 
 type Attachable = NonNullable<ReturnType<Participant['getTrackPublication']>>['track'];
 function MediaTrack({ track, muted = false }: { track: Attachable; muted?: boolean }) {
@@ -58,27 +60,40 @@ function ParticipantTile({ participant, local }: { participant: Participant; loc
   );
 }
 export function CallRoomPage() {
+  const queryClient = useQueryClient();
   const location = useLocation(),
     navigate = useNavigate();
   const autoJoinIntent = useRef(Boolean(location.state?.autoJoin)),
     autoJoined = useRef(false);
+  const openedAt = useRef(Date.now());
+  const [localEndReason, setLocalEndReason] = useState<
+    'NO_ANSWER' | 'NOBODY_JOINED' | 'PARTICIPANTS_LEFT' | null
+  >(null);
   const { id: groupId = '', callId = '' } = useParams(),
     [search] = useSearchParams();
   const api = useCallApi(),
     groups = useGroupApi();
   const secure = useSecureApi();
   const direct = location.pathname.startsWith('/private/');
+  const callState = useQuery({
+    queryKey: ['call-room-state', callId, groups.getCurrentUser().id],
+    queryFn: () => api.get(callId),
+    enabled: Boolean(callId),
+    refetchInterval: (query) => (query.state.data?.status === 'ENDED' ? false : 1000),
+    refetchIntervalInBackground: true,
+  });
   const callBase = `${direct ? '/private' : '/groups'}/${groupId}`;
   const group = useQuery({
     queryKey: ['group', groupId, groups.getCurrentUser().id],
     queryFn: async () =>
       direct
-        ? {
-            name: (await secure.audience(groupId))
-              .filter((p) => p.userId !== groups.getCurrentUser().id)
-              .map((p) => p.name)
-              .join(', '),
-          }
+        ? await secure.audience(groupId).then((people) => {
+            const peers = people.filter((p) => p.userId !== groups.getCurrentUser().id);
+            return {
+              name: peers.map((p) => p.name).join(', '),
+              avatarUrl: peers[0]?.avatarUrl ?? null,
+            };
+          })
         : groups.getGroup(groupId),
   });
   useQuery({
@@ -94,12 +109,73 @@ export function CallRoomPage() {
     [error, setError] = useState('');
   const [videoAllowed, setVideoAllowed] = useState(search.get('video') === '1');
   const [participants, setParticipants] = useState<Participant[]>([]),
-    [revision, setRevision] = useState(0),
-    [confirmEnd, setConfirmEnd] = useState(false);
+    [revision, setRevision] = useState(0);
+  const [hangingUp, setHangingUp] = useState(false);
   const [ended, setEnded] = useState(false),
     [canPlayAudio, setCanPlayAudio] = useState(true),
     [elapsed, setElapsed] = useState(0);
   const connected = state === ConnectionState.Connected;
+  const answered =
+    connected && new Set(participants.map((participant) => participant.identity)).size >= 2;
+  const hadPeer = useRef(false);
+  if (answered || callState.data?.answeredAt) hadPeer.current = true;
+  useEffect(() => {
+    if (ended || answered || !connected || !hadPeer.current) return;
+    const timer = window.setTimeout(() => {
+      setLocalEndReason('PARTICIPANTS_LEFT');
+      setEnded(true);
+      void disconnect().then(() => {
+        if (mounted.current) setState('Call ended');
+      });
+      void callState.refetch();
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [answered, connected, ended, callState.data?.answeredAt]);
+  useEffect(() => {
+    if (!ended) return;
+    void queryClient.invalidateQueries({ queryKey: ['calls', groupId] });
+    void queryClient.invalidateQueries({ queryKey: ['workspace-calls', groupId] });
+    navigate(direct ? `/secure/${groupId}` : `/groups/${groupId}`, { replace: true });
+  }, [ended, direct, groupId, navigate, queryClient]);
+  const endMessage = callEndMessage(callState.data?.endReason ?? localEndReason);
+  const displayStatus =
+    ended || callState.data?.status === 'ENDED'
+      ? endMessage
+      : answered
+        ? 'Call connected.'
+        : connected
+          ? callState.data?.answeredAt
+            ? 'Waiting for participants…'
+            : 'Ringing...'
+          : autoJoinIntent.current
+            ? 'Calling...'
+            : state;
+  useEffect(() => {
+    if (callState.data?.status !== 'ENDED') return;
+    setEnded(true);
+    void disconnect().then(() => {
+      if (mounted.current) setState('Call ended');
+    });
+  }, [callState.data?.status]);
+  useEffect(() => {
+    if (ended || answered || callState.data?.answeredAt) return;
+    const deadline =
+      (callState.data?.createdAt ? Date.parse(callState.data.createdAt) : openedAt.current) + 30000;
+    const timer = window.setTimeout(
+      () => {
+        setLocalEndReason(
+          connected || callState.data?.participants.length ? 'NO_ANSWER' : 'NOBODY_JOINED',
+        );
+        setEnded(true);
+        void disconnect().then(() => {
+          if (mounted.current) setState('Call ended');
+        });
+        void callState.refetch();
+      },
+      Math.max(0, deadline - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [callId, callState.data?.createdAt, callState.data?.answeredAt, answered, connected, ended]);
   const reconnecting =
     state === ConnectionState.Reconnecting || state === ConnectionState.SignalReconnecting;
   const local = roomRef.current?.localParticipant;
@@ -114,11 +190,11 @@ export function CallRoomPage() {
     };
   }, [callId]);
   useEffect(() => {
-    if (!connected) return;
-    const started = Date.now();
+    if (!answered) return;
+    const started = callState.data?.answeredAt ? Date.parse(callState.data.answeredAt) : Date.now();
     const timer = setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000);
     return () => clearInterval(timer);
-  }, [connected]);
+  }, [answered, callState.data?.answeredAt]);
   async function action(fn: () => Promise<void>) {
     if (operation.current) return;
     operation.current = true;
@@ -246,13 +322,13 @@ export function CallRoomPage() {
         </div>
         <div className={`cr-status ${connected ? 'is-connected' : ''}`}>
           <span />
-          <span role="status">{ended ? 'Call ended' : state}</span>
+          <span role="status">{displayStatus}</span>
         </div>
-        {connected && <span className="cr-timer">{time}</span>}
+        {answered && <span className="cr-timer">{time}</span>}
       </header>
       <div className="cr-body">
         <div className="cr-stage">
-          {participants.length > 0 ? (
+          {participants.length > 0 && (answered || local?.isCameraEnabled) ? (
             <div className="cr-grid" data-count={participants.length}>
               {participants.map((participant) => (
                 <ParticipantTile
@@ -268,19 +344,24 @@ export function CallRoomPage() {
                 <span />
                 <span />
                 <div>
-                  <Icon name={videoAllowed ? 'video' : 'call'} size={44} />
+                  {group.data && 'avatarUrl' in group.data && group.data.avatarUrl ? (
+                    <Avatar
+                      image={group.data.avatarUrl as string}
+                      name={group.data.name}
+                      className="cr-call-avatar"
+                    />
+                  ) : (
+                    <Icon name={videoAllowed ? 'video' : 'call'} size={44} />
+                  )}
                 </div>
               </div>
-              <p className="cr-eyebrow">A LITTLE CLOSER</p>
-              <h2>{ended ? 'Until next time.' : 'Make room for a good conversation.'}</h2>
+              <h2>{ended ? endMessage : (group.data?.name ?? 'Your group')}</h2>
               <p>
                 {ended
                   ? 'Your call has ended. Head back to your group to keep the conversation going.'
-                  : videoAllowed
-                    ? 'Catch up face to face with your people.'
-                    : 'A familiar voice makes all the difference.'}
+                  : displayStatus}
               </p>
-              {!ended && (
+              {!ended && !connected && !autoJoinIntent.current && (
                 <>
                   <button
                     className="cr-join"
@@ -304,10 +385,12 @@ export function CallRoomPage() {
               )}
             </div>
           )}
-          {connected && participants.length === 1 && (
+          {connected && participants.length === 1 && !ended && (
             <div className="cr-waiting">
               <span className="cr-wait-dot" />
-              You’re first here. Your group can join this call from their Calls page.
+              {callState.data?.answeredAt
+                ? 'Waiting for someone to reconnect…'
+                : 'Waiting for someone to answer'}
             </div>
           )}
           {reconnecting && <p className="cr-waiting">Reconnecting to your conversation…</p>}
@@ -325,6 +408,85 @@ export function CallRoomPage() {
               Demo mode previews the room. Live audio and video require real API mode.
             </p>
           )}
+          <div className="cr-overlay-controls" role="group" aria-label="Call controls">
+            <div className="cr-device-controls">
+              <button
+                className={`cr-control ${local?.isMicrophoneEnabled ? 'is-on' : ''}`}
+                disabled={!connected || busy}
+                aria-label={local?.isMicrophoneEnabled ? 'Mute microphone' : 'Enable microphone'}
+                aria-pressed={Boolean(local?.isMicrophoneEnabled)}
+                onClick={() =>
+                  void action(async () => {
+                    await local?.setMicrophoneEnabled(!local.isMicrophoneEnabled);
+                    setRevision((n) => n + 1);
+                  })
+                }
+              >
+                <span>
+                  <Icon name={local?.isMicrophoneEnabled ? 'mic' : 'micOff'} size={23} />
+                </span>
+              </button>
+              {videoAllowed && (
+                <button
+                  className={`cr-control ${local?.isCameraEnabled ? 'is-on' : ''}`}
+                  disabled={!connected || busy}
+                  aria-label={local?.isCameraEnabled ? 'Turn camera off' : 'Enable camera'}
+                  aria-pressed={Boolean(local?.isCameraEnabled)}
+                  onClick={() =>
+                    void action(async () => {
+                      await local?.setCameraEnabled(!local.isCameraEnabled);
+                      setRevision((n) => n + 1);
+                    })
+                  }
+                >
+                  <span>
+                    <Icon name={local?.isCameraEnabled ? 'video' : 'videoOff'} size={23} />
+                  </span>
+                </button>
+              )}
+              {connected && !canPlayAudio && (
+                <button
+                  className="cr-control"
+                  aria-label="Enable speaker audio"
+                  onClick={() =>
+                    void action(async () => {
+                      await roomRef.current?.startAudio();
+                      setCanPlayAudio(true);
+                    })
+                  }
+                >
+                  <span>
+                    <Icon name="speaker" size={23} />
+                  </span>
+                </button>
+              )}
+            </div>
+            {!ended && (
+              <button
+                className="cr-hangup"
+                aria-label="End call"
+                title="End call"
+                disabled={hangingUp}
+                onClick={() => {
+                  setHangingUp(true);
+                  void api
+                    .end(callId)
+                    .then(async () => {
+                      await disconnect();
+                      setEnded(true);
+                    })
+                    .catch((error) => {
+                      if (mounted.current) setError(callErrorMessage(error));
+                    })
+                    .finally(() => {
+                      if (mounted.current) setHangingUp(false);
+                    });
+                }}
+              >
+                <Icon name="call" size={25} />
+              </button>
+            )}
+          </div>
         </div>
         <aside className="cr-sidebar">
           <div className="cr-sidebar-title">
@@ -370,125 +532,6 @@ export function CallRoomPage() {
           </div>
         </aside>
       </div>
-      <footer className="cr-toolbar">
-        <div className="cr-device-controls">
-          <button
-            className={`cr-control ${local?.isMicrophoneEnabled ? 'is-on' : ''}`}
-            disabled={!connected || busy}
-            aria-label={local?.isMicrophoneEnabled ? 'Mute microphone' : 'Enable microphone'}
-            aria-pressed={Boolean(local?.isMicrophoneEnabled)}
-            onClick={() =>
-              void action(async () => {
-                await local?.setMicrophoneEnabled(!local.isMicrophoneEnabled);
-                setRevision((n) => n + 1);
-              })
-            }
-          >
-            <span>
-              <Icon name={local?.isMicrophoneEnabled ? 'mic' : 'micOff'} size={23} />
-            </span>
-            {local?.isMicrophoneEnabled ? 'Mic on' : 'Mic off'}
-          </button>
-          {videoAllowed && (
-            <button
-              className={`cr-control ${local?.isCameraEnabled ? 'is-on' : ''}`}
-              disabled={!connected || busy}
-              aria-label={local?.isCameraEnabled ? 'Turn camera off' : 'Enable camera'}
-              aria-pressed={Boolean(local?.isCameraEnabled)}
-              onClick={() =>
-                void action(async () => {
-                  await local?.setCameraEnabled(!local.isCameraEnabled);
-                  setRevision((n) => n + 1);
-                })
-              }
-            >
-              <span>
-                <Icon name={local?.isCameraEnabled ? 'video' : 'videoOff'} size={23} />
-              </span>
-              {local?.isCameraEnabled ? 'Camera on' : 'Camera off'}
-            </button>
-          )}
-          {connected && !canPlayAudio && (
-            <button
-              className="cr-control"
-              aria-label="Enable speaker audio"
-              onClick={() =>
-                void action(async () => {
-                  await roomRef.current?.startAudio();
-                  setCanPlayAudio(true);
-                })
-              }
-            >
-              <span>
-                <Icon name="speaker" size={23} />
-              </span>
-              Enable sound
-            </button>
-          )}
-        </div>
-        <p className="cr-toolbar-hint">
-          {connected
-            ? local?.isMicrophoneEnabled
-              ? 'Microphone on. You’re ready to talk.'
-              : 'You’re in. Enable your mic to say hello.'
-            : ended
-              ? 'Thanks for being here.'
-              : 'Your devices stay off until you enable them.'}
-        </p>
-        <div className="cr-exit-controls">
-          {connected && (
-            <button
-              className="cr-leave"
-              disabled={busy}
-              onClick={() =>
-                void action(async () => {
-                  await disconnect();
-                  setState('Left call');
-                  await api.leave(callId);
-                })
-              }
-            >
-              <Icon name="call" size={20} />
-              Leave call
-            </button>
-          )}
-          {!ended && (
-            <button className="cr-end" disabled={busy} onClick={() => setConfirmEnd(true)}>
-              End for everyone
-            </button>
-          )}
-        </div>
-      </footer>
-      {confirmEnd && !ended && (
-        <div className="cr-modal-backdrop">
-          <div role="alertdialog" aria-label="End call" aria-modal="true" className="cr-modal">
-            <div className="cr-modal-icon">
-              <Icon name="call" size={28} />
-            </div>
-            <h2>Wrap things up?</h2>
-            <p>This ends the call for everyone in the group.</p>
-            <div>
-              <button className="cr-end" disabled={busy} onClick={() => setConfirmEnd(false)}>
-                Cancel
-              </button>
-              <button
-                className="cr-leave"
-                disabled={busy}
-                onClick={() =>
-                  void action(async () => {
-                    await api.end(callId);
-                    await disconnect();
-                    setEnded(true);
-                    setConfirmEnd(false);
-                  })
-                }
-              >
-                Confirm end call
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </section>
   );
 }

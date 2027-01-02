@@ -15,6 +15,7 @@ import {
   wallpaperUrl,
 } from './chat-settings.ts';
 import './settings.css';
+import { NotificationsPage } from '../features/groups/pages/NotificationsPage.tsx';
 
 const tabs: Array<{ id: string; label: string; icon: IconName }> = [
   { id: 'chat', label: 'Chat', icon: 'palette' },
@@ -88,7 +89,9 @@ export function SettingsLayout({ userId, account }: { userId: string; account: R
               <AppearanceSelect />
             </div>
           ) : tab.id === 'notifications' ? (
-            <NotificationPanel userId={userId} />
+            active === 'notifications' ? (
+              <NotificationPanel userId={userId} />
+            ) : null
           ) : tab.id === 'privacy' ? (
             <PrivacyPanel userId={userId} />
           ) : (
@@ -382,6 +385,9 @@ function NotificationPanel({ userId }: { userId: string }) {
         </button>
       </div>
       {!supported && <p>This browser does not support background notifications.</p>}
+      <div className="ws-settings-inbox">
+        <NotificationsPage embedded />
+      </div>
       <ErrorBanner error={error} onDismiss={() => setError(undefined)} />
       {notice && (
         <p role="status" className="ws-settings-notice">

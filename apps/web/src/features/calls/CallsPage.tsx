@@ -8,6 +8,7 @@ import { ErrorBanner } from '../groups/components/ErrorBanner.tsx';
 import { Icon } from '../../ui/Icon.tsx';
 import { useSecureApi } from '../secure/api.tsx';
 import { CallHistoryDetails } from './CallHistoryDetails.tsx';
+import { CallAttendance } from './CallAttendance.tsx';
 
 export function CallsPage() {
   const { id = '' } = useParams(),
@@ -118,6 +119,7 @@ export function CallsPage() {
                 <div>
                   <h3>{direct ? 'Private conversation' : (group.data?.name ?? 'Group call')}</h3>
                   <CallHistoryDetails call={call} />
+                  <CallAttendance call={call} direct={direct} />
                 </div>
                 {call.status !== 'ENDED' && (
                   <Link

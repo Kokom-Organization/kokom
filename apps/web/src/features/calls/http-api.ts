@@ -4,6 +4,7 @@ export function createHttpCallApi(options: HttpClientOptions): CallApi {
   const call = (id: string) => `/api/calls/${encodeURIComponent(id)}`;
   return {
     preview: false,
+    get: (id) => requestJson(options, 'GET', call(id)),
     start: (id, video, eventId) =>
       requestJson(options, 'POST', `/api/groups/${encodeURIComponent(id)}/calls`, {
         video,

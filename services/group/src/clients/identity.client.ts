@@ -4,6 +4,8 @@ import { AppError } from '../adapters/common.ts';
 import { CACHE_TTL_SECONDS } from '../cache/valkey.ts';
 
 export type IdentityUser = {
+  avatarUrl?: string;
+  bio?: string;
   id: string;
   name: string;
   email: string;
@@ -47,6 +49,8 @@ function mapClientError(error: unknown): never {
 
 function normalizeIdentityUser(user: IdentityUser): IdentityUser {
   return {
+    avatarUrl: user.avatarUrl ?? '',
+    bio: user.bio ?? '',
     id: user.id,
     name: user.name ?? '',
     email: user.email ?? '',
@@ -139,15 +143,17 @@ export function createIdentityClient(options: {
 
       if (missedIds.length > 0) {
         try {
-          const result = await client.call<{ userIds: string[] }, { users: IdentityUser[] }>(
-            'getUsers',
-            { userIds: missedIds },
-            meta,
-          );
-          for (const raw of result.users ?? []) {
-            const user = normalizeIdentityUser(raw);
-            setCachedUser(user);
-            found.push(user);
+          for (let offset = 0; offset < missedIds.length; offset += 100) {
+            const result = await client.call<{ userIds: string[] }, { users: IdentityUser[] }>(
+              'getUsers',
+              { userIds: missedIds.slice(offset, offset + 100) },
+              meta,
+            );
+            for (const raw of result.users ?? []) {
+              const user = normalizeIdentityUser(raw);
+              setCachedUser(user);
+              found.push(user);
+            }
           }
         } catch (error) {
           mapClientError(error);

@@ -106,7 +106,7 @@ export function SectionSidebar({
                   className="ws-sidebar-group"
                   aria-current={location.pathname.startsWith(href) ? 'page' : undefined}
                 >
-                  <GroupAvatar name={group.name} id={group.id} />
+                  <GroupAvatar name={group.name} id={group.id} image={group.avatarUrl} />
                   <span>
                     <strong>{group.name}</strong>
                     <small>

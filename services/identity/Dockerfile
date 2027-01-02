@@ -4,6 +4,7 @@ WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY proto ./proto
 COPY packages/testing ./packages/testing
+COPY packages/common ./packages/common
 COPY packages/auth-verify ./packages/auth-verify
 COPY packages/grpc ./packages/grpc
 COPY services/identity ./services/identity

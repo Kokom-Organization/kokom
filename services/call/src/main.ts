@@ -36,6 +36,7 @@ async function bootstrap() {
     rules,
     member: clients.member,
     ring: clients.ring,
+    names: clients.names,
     serverUrl,
     warn: (event) => logger.warn({ event }, event),
   });
@@ -100,7 +101,7 @@ async function bootstrap() {
     http!.requestTimeout = 15000;
     await grpc.listen(config.GRPC_PORT);
     grpc.setServing(await ready());
-    timer = setInterval(() => void tick(), 5000).unref();
+    timer = setInterval(() => void tick(), 1000).unref();
     void tick();
     logger.info({ httpPort: config.HTTP_PORT, grpcPort: config.GRPC_PORT }, 'Call service started');
   } catch (error) {

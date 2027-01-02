@@ -53,6 +53,7 @@ export interface DummyUser {
 }
 
 export interface Group {
+  avatarUrl?: string | null;
   id: string;
   name: string;
   ownerId: string;
@@ -62,6 +63,7 @@ export interface Group {
 }
 
 export interface Membership {
+  avatarUrl?: string | null;
   name?: string | null;
   id: string;
   groupId: string;
@@ -158,6 +160,7 @@ export interface GroupApi {
   listMyGroups(cursor?: string, limit?: number): Promise<PageResult<Group>>;
   getGroup(groupId: string): Promise<Group>;
   renameGroup(groupId: string, name: string): Promise<Group>;
+  updateGroupProfile(groupId: string, avatarUrl: string | null): Promise<Group>;
   listMembers(groupId: string, cursor?: string, limit?: number): Promise<PageResult<Membership>>;
   removeMember(groupId: string, userId: string): Promise<void>;
   leaveGroup(groupId: string): Promise<void>;

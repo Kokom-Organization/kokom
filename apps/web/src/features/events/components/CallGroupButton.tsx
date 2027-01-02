@@ -24,7 +24,9 @@ export function CallGroupButton({ eventId, disabled }: { eventId: string; disabl
     },
     onSuccess: (res) => {
       setActiveCall(res);
-      navigate(`/groups/${res.groupId}/calls/${res.callId}?video=${res.videoEnabled ? '1' : '0'}`);
+      navigate(`/groups/${res.groupId}/calls/${res.callId}?video=${res.videoEnabled ? '1' : '0'}`, {
+        state: { autoJoin: true },
+      });
     },
   });
 

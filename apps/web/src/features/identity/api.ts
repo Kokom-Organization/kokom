@@ -214,6 +214,12 @@ export function createFakeIdentityApi(
       if (input.phone !== undefined) {
         user.phone = input.phone ? input.phone.trim() : null;
       }
+      if (input.avatarUrl !== undefined) user.avatarUrl = input.avatarUrl;
+      if (input.bio !== undefined) {
+        if (input.bio.trim().length > 280)
+          throw new IdentityApiError('VALIDATION_FAILED', 400, 'Bio can be at most 280 characters');
+        user.bio = input.bio.trim();
+      }
       return { ...user };
     },
     async getEffectiveRules() {

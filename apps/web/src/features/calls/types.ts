@@ -1,5 +1,14 @@
 import type { PageResult } from '../groups/types.ts';
 export type Call = {
+  initiatorId?: string;
+  answeredAt?: string | null;
+  endReason?:
+    | 'NO_ANSWER'
+    | 'NOBODY_JOINED'
+    | 'PARTICIPANTS_LEFT'
+    | 'TIME_LIMIT'
+    | 'ENDED_BY_USER'
+    | null;
   id: string;
   groupId: string;
   roomName: string;
@@ -10,7 +19,13 @@ export type Call = {
   endedAt: string | null;
   expiresAt: string;
   eventId?: string | null;
-  participants: { id: string; userId: string; joinedAt: string; leftAt: string | null }[];
+  participants: {
+    id: string;
+    userId: string;
+    name?: string | null;
+    joinedAt: string;
+    leftAt: string | null;
+  }[];
 };
 export type StartedCall = {
   callId: string;
@@ -20,6 +35,7 @@ export type StartedCall = {
 };
 export interface CallApi {
   preview: boolean;
+  get(id: string): Promise<Call>;
   start(groupId: string, video: boolean, eventId?: string): Promise<StartedCall>;
   token(id: string): Promise<{
     token: string;

@@ -18,11 +18,20 @@ import {
 } from './ChatContextMenu.tsx';
 import { ConfirmAction } from '../features/groups/components/ConfirmAction.tsx';
 import { chatThemeStyle, useChatSettings } from './chat-settings.ts';
+import { Avatar } from '../ui/Avatar.tsx';
 
-export function GroupAvatar({ name, id }: { name: string; id: string }) {
+export function GroupAvatar({
+  name,
+  id,
+  image,
+}: {
+  name: string;
+  id: string;
+  image?: string | null;
+}) {
   const tone = [...id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 5;
   return (
-    <span className={`ws-avatar ws-tone-${tone}`} aria-hidden="true">
+    <Avatar image={image} name={name} className={`ws-avatar ws-tone-${tone}`} decorative>
       {name
         .trim()
         .split(/\s+/)
@@ -30,7 +39,7 @@ export function GroupAvatar({ name, id }: { name: string; id: string }) {
         .map((p) => p.charAt(0))
         .join('')
         .toUpperCase()}
-    </span>
+    </Avatar>
   );
 }
 function preview(message?: ConversationPreview, hidden = false) {
@@ -66,12 +75,6 @@ export function Workspace({ children, admin }: { children: ReactNode; admin: boo
   const user = api.getCurrentUser();
   const { settings: chatSettings } = useChatSettings(user.id);
   const me = useQuery({ queryKey: ['identity', 'me'], queryFn: () => identity.getMe() });
-  const notifications = useQuery({
-    queryKey: ['notifications', user.id],
-    queryFn: () => api.listNotifications(undefined, 50),
-    refetchInterval: 15000,
-  });
-  const unread = notifications.data?.items.filter((n) => !n.readAt).length ?? 0;
   const home = location.pathname === '/groups';
   const section = sectionFor(location.pathname);
   const showChatList =
@@ -95,7 +98,7 @@ export function Workspace({ children, admin }: { children: ReactNode; admin: boo
           kokom<span className="ws-brand-dot">.</span>
         </Link>
         <NavLink to="/profile" className="ws-sidebar-profile" aria-label="Your profile">
-          <span className="ws-sidebar-profile-avatar">{name.charAt(0).toUpperCase()}</span>
+          <Avatar image={me.data?.avatarUrl} name={name} className="ws-sidebar-profile-avatar" />
           <span className="ws-sidebar-profile-info">
             <strong>{name}</strong>
             <small>View your profile</small>
@@ -116,18 +119,6 @@ export function Workspace({ children, admin }: { children: ReactNode; admin: boo
             </Link>
           ))}
         </nav>
-        <div className="ws-top-actions">
-          <NavLink
-            to="/notifications"
-            className="ws-icon-button"
-            aria-label={`Notifications${unread ? ` (${unread} unread)` : ''}`}
-            title="Notifications"
-          >
-            <Icon name="bell" />
-            <span>Notifications</span>
-            {unread > 0 && <span className="ws-notification-dot" />}
-          </NavLink>
-        </div>
       </header>
       <div className={`ws-body ${showChatList ? 'ws-chat-body' : 'ws-single-pane'}`}>
         {showChatList && <ConversationList />}
@@ -215,7 +206,13 @@ function ConversationList() {
     );
   const rows = [
     ...privateChats.map((room) => ({
-      chat: { id: room.id, name: room.name, href: `/secure/${room.id}`, group: false } as MenuChat,
+      chat: {
+        id: room.id,
+        name: room.name,
+        avatarUrl: room.avatarUrl,
+        href: `/secure/${room.id}`,
+        group: false,
+      } as MenuChat,
       date: room.latestAt,
       summary: room.latestAt ? 'Encrypted message' : 'Start a private conversation',
       detail: 'Private conversation',
@@ -225,6 +222,7 @@ function ConversationList() {
       chat: {
         id: group.id,
         name: group.name,
+        avatarUrl: group.avatarUrl,
         href: `/groups/${group.id}${latest?.type === 'ENCRYPTED' ? '/secure' : ''}`,
         group: true,
         owner: group.ownerId === user.id,
@@ -399,7 +397,7 @@ function ConversationList() {
               aria-current={selected === item.id ? 'page' : undefined}
               aria-haspopup="menu"
             >
-              <GroupAvatar name={item.name} id={item.id} />
+              <GroupAvatar name={item.name} id={item.id} image={item.avatarUrl} />
               <div className="ws-conversation-copy">
                 <div>
                   <strong>{item.name}</strong>

@@ -13,6 +13,11 @@ import { useWorkspace } from '../../workspace/context.tsx';
 import { MessageReceipt } from './MessageReceipt.tsx';
 import { useMessageReceipts } from './useMessageReceipts.ts';
 import { EmojiPicker } from './EmojiPicker.tsx';
+import { useStartCall } from '../calls/useStartCall.ts';
+import { ErrorBanner } from '../groups/components/ErrorBanner.tsx';
+import { Avatar } from '../../ui/Avatar.tsx';
+
+import { ChatCallEntry, chatTimeline, useChatCalls } from '../calls/ChatCallEntry.tsx';
 
 type Pending = { draft: Draft; error?: string; sending: boolean };
 function dayLabel(value: string) {
@@ -29,6 +34,7 @@ export function GroupChatPage() {
   return <Chat key={id} id={id} />;
 }
 function Chat({ id }: { id: string }) {
+  const call = useStartCall(id);
   const groups = useGroupApi(),
     api = useChatApi(),
     user = groups.getCurrentUser();
@@ -65,6 +71,7 @@ function Chat({ id }: { id: string }) {
     queryFn: () => groups.listMembers(id, undefined, 100),
     enabled: Boolean(group.data),
   });
+  const calls = useChatCalls(id, Boolean(group.data));
   const history = useInfiniteQuery({
     refetchInterval: 3000,
     queryKey: ['chat', id, user.id],
@@ -129,9 +136,18 @@ function Chat({ id }: { id: string }) {
           .includes(search.trim().toLowerCase()),
       )
     : messages;
+  const visibleCalls = (calls.data?.pages.flatMap((page) => page.items) ?? []).filter(
+    (entry) =>
+      (!preferences[id]?.deletedAt || entry.createdAt > preferences[id].deletedAt!) &&
+      (!search.trim() ||
+        `${entry.videoEnabled ? 'Video' : 'Audio'} call ${entry.participants.map((p) => p.name ?? '').join(' ')}`
+          .toLowerCase()
+          .includes(search.trim().toLowerCase())),
+  );
+  const timeline = chatTimeline(displayedMessages, visibleCalls);
   useEffect(() => {
     if (nearBottom.current) bottom.current?.scrollIntoView({ block: 'end' });
-  }, [newest, pending.length, voice]);
+  }, [newest, timeline.at(-1)?.id, pending.length, voice]);
   async function send(draft: Draft) {
     if (sending.current.has(draft.clientMessageId)) return;
     sending.current.add(draft.clientMessageId);
@@ -224,9 +240,14 @@ function Chat({ id }: { id: string }) {
             className="chat-group-link"
             aria-label="Open group details"
           >
-            <div className="chat-mini-avatar" aria-hidden="true">
+            <Avatar
+              image={group.data.avatarUrl}
+              name={group.data.name}
+              className="chat-mini-avatar"
+              decorative
+            >
               {group.data.name.slice(0, 1).toUpperCase()}
-            </div>
+            </Avatar>
             <div>
               <h2>{group.data.name}</h2>
               <p>
@@ -249,13 +270,21 @@ function Chat({ id }: { id: string }) {
           >
             <Icon name="search" size={20} />
           </button>
-          <Link to={`/groups/${id}/calls`} aria-label="Group calls" className="chat-header-action">
+          <button
+            type="button"
+            aria-label="Call group"
+            title={call.isPending ? 'Starting call…' : 'Call group'}
+            className="chat-header-action"
+            disabled={disabled || call.isPending}
+            onClick={call.start}
+          >
             <Icon name="call" size={22} />
-          </Link>
+          </button>
           <Link to={`/groups/${id}/members`} aria-label="Group details" className="chat-details">
             <Icon name="more" size={22} />
           </Link>
         </header>
+        <ErrorBanner error={call.error} onDismiss={call.reset} />
         {searchOpen && (
           <div className="ws-message-search">
             <Icon name="search" size={18} />
@@ -315,6 +344,21 @@ function Chat({ id }: { id: string }) {
               Load earlier messages
             </button>
           )}
+          {calls.hasNextPage && (
+            <button
+              className="chat-older"
+              disabled={calls.isFetchingNextPage}
+              onClick={() => void calls.fetchNextPage()}
+            >
+              Load earlier calls
+            </button>
+          )}
+          {calls.isError && (
+            <div className="chat-error">
+              Call history could not load.{' '}
+              <button onClick={() => void calls.refetch()}>Retry call history</button>
+            </div>
+          )}
           {history.isPending && <p role="status">Loading messages…</p>}
           {history.error && (
             <div role="alert" className="chat-error">
@@ -322,7 +366,7 @@ function Chat({ id }: { id: string }) {
               <button onClick={refresh}>Try again</button>
             </div>
           )}
-          {!history.isPending && !history.error && !messages.length && (
+          {!history.isPending && !history.error && !messages.length && !visibleCalls.length && (
             <div className="chat-empty">
               <span>✦</span>
               <h3>Your group, your conversation</h3>
@@ -334,44 +378,68 @@ function Chat({ id }: { id: string }) {
             </div>
           )}
           {!denied &&
-            displayedMessages.map((message, index) => (
-              <div key={message.id}>
-                {(!index ||
-                  new Date(displayedMessages[index - 1].createdAt).toDateString() !==
-                    new Date(message.createdAt).toDateString()) && (
-                  <div className="chat-day">{dayLabel(message.createdAt)}</div>
-                )}
-                <article
-                  data-message-id={message.id}
-                  className={`chat-message ${message.senderId === user.id ? 'chat-own' : ''} ${index > 0 && displayedMessages[index - 1].senderId === message.senderId && new Date(message.createdAt).getTime() - new Date(displayedMessages[index - 1].createdAt).getTime() < 300000 && new Date(displayedMessages[index - 1].createdAt).toDateString() === new Date(message.createdAt).toDateString() ? 'chat-grouped' : ''}`}
-                >
-                  <div className="chat-avatar" aria-hidden="true">
-                    {message.senderName.slice(0, 1)}
+            timeline.map((entry, index) => {
+              const previous = timeline[index - 1];
+              const previousMessage = previous?.kind === 'message' ? previous.value : undefined;
+              if (entry.kind === 'call')
+                return (
+                  <div key={entry.id}>
+                    {(!previous ||
+                      new Date(previous.createdAt).toDateString() !==
+                        new Date(entry.createdAt).toDateString()) && (
+                      <div className="chat-day">{dayLabel(entry.createdAt)}</div>
+                    )}
+                    <ChatCallEntry call={entry.value} />
                   </div>
-                  <div>
-                    <div className="chat-bubble">
-                      <strong>{message.senderId === user.id ? 'You' : message.senderName}</strong>
-                      {message.type === 'TEXT' ? (
-                        <p>{message.text}</p>
-                      ) : message.type === 'VOICE' ? (
-                        <VoicePlayer message={message} />
-                      ) : (
-                        <SharedMessage message={message} />
-                      )}
-                      <div className="chat-message-meta">
-                        <time dateTime={message.createdAt}>
-                          {new Date(message.createdAt).toLocaleTimeString(undefined, {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                        </time>
-                        {message.senderId === user.id && <MessageReceipt counts={message} />}
+                );
+              const message = entry.value;
+              return (
+                <div key={entry.id}>
+                  {(!index ||
+                    new Date(previous.createdAt).toDateString() !==
+                      new Date(message.createdAt).toDateString()) && (
+                    <div className="chat-day">{dayLabel(message.createdAt)}</div>
+                  )}
+                  <article
+                    data-message-id={message.id}
+                    className={`chat-message ${message.senderId === user.id ? 'chat-own' : ''} ${previousMessage && previousMessage.senderId === message.senderId && new Date(message.createdAt).getTime() - new Date(previous.createdAt).getTime() < 300000 && new Date(previous.createdAt).toDateString() === new Date(message.createdAt).toDateString() ? 'chat-grouped' : ''}`}
+                  >
+                    <Avatar
+                      image={
+                        members.data?.items.find((member) => member.userId === message.senderId)
+                          ?.avatarUrl
+                      }
+                      name={message.senderName}
+                      className="chat-avatar"
+                      decorative
+                    >
+                      {message.senderName.slice(0, 1)}
+                    </Avatar>
+                    <div>
+                      <div className="chat-bubble">
+                        <strong>{message.senderId === user.id ? 'You' : message.senderName}</strong>
+                        {message.type === 'TEXT' ? (
+                          <p>{message.text}</p>
+                        ) : message.type === 'VOICE' ? (
+                          <VoicePlayer message={message} />
+                        ) : (
+                          <SharedMessage message={message} />
+                        )}
+                        <div className="chat-message-meta">
+                          <time dateTime={message.createdAt}>
+                            {new Date(message.createdAt).toLocaleTimeString(undefined, {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </time>
+                          {message.senderId === user.id && <MessageReceipt counts={message} />}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                </article>
-              </div>
-            ))}
+                  </article>
+                </div>
+              );
+            })}
           {!denied &&
             pending
               .filter(

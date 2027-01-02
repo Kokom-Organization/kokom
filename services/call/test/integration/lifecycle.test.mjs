@@ -235,7 +235,7 @@ test('real Identity/Group implementations and Event client complete a Call lifec
   const history = await (
     await request(`/api/groups/${group.id}/calls`, users[0], undefined, 'GET')
   ).json();
-  assert.equal(history.items[0].status, 'ACTIVE');
+    assert.equal(history.items[0].status, 'RINGING');
   assert.equal(history.items[0].participants.length, 1);
   assert.equal((await request(`/api/calls/${callId}/leave`)).status, 204);
   assert.equal((await request(`/api/calls/${callId}/end`)).status, 204);

@@ -6,7 +6,6 @@ import { CreateGroupPage } from './pages/CreateGroupPage.tsx';
 import { GroupDashboardPage } from './pages/GroupDashboardPage.tsx';
 import { WelcomePage } from '../../workspace/WelcomePage.tsx';
 import { MembersPage } from './pages/MembersPage.tsx';
-import { NotificationsPage } from './pages/NotificationsPage.tsx';
 import { PhotoGalleryPage } from './pages/PhotoGalleryPage.tsx';
 import { GroupChatPage } from '../chat/GroupChatPage.tsx';
 import { MediaHistoryPage } from '../chat/MediaHistoryPage.tsx';
@@ -51,7 +50,7 @@ export const groupRoutes: RouteObject[] = [
   },
   { path: '/invites', element: <AcceptInvitePage /> },
   { path: '/invites/:token', element: <AcceptInvitePage /> },
-  { path: '/notifications', element: <NotificationsPage /> },
+  { path: '/notifications', element: <Navigate to="/settings?tab=notifications" replace /> },
   { path: '/admin/groups', element: <AdminGroupsPage /> },
 ];
 

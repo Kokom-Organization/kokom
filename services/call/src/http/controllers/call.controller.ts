@@ -13,6 +13,9 @@ export const startInput = z.object({
 export function createCallController(service: CallService, media: Media) {
   const actor = (response: Response) => response.locals.actor as Actor;
   return {
+    async get(request: Request, response: Response) {
+      response.json(await service.get(uuid.parse(request.params.id), actor(response)));
+    },
     async start(request: Request, response: Response) {
       const body = z
         .object({ video: z.boolean().default(false), eventId: uuid.optional() })

@@ -2,6 +2,7 @@ import type { PrismaClient, Prisma, Call } from '#prisma';
 import { randomUUID } from 'node:crypto';
 import { AppError } from '@kokom/common';
 import type { Pagination } from '@kokom/common';
+import { ANSWER_TIMEOUT_MS, callLifecycle, type EndReason } from '../lifecycle.ts';
 
 export type RoomEvent = {
   id: string;
@@ -29,14 +30,22 @@ export function createCallRepository(db: PrismaClient) {
       { maxWait: 3000, timeout: 6000 },
     );
   }
-  async function finish(tx: Prisma.TransactionClient, call: Call, at: Date) {
+  async function finish(
+    tx: Prisma.TransactionClient,
+    call: Call,
+    at: Date,
+    reason: EndReason = 'ENDED_BY_USER',
+  ) {
     if (call.status === 'ENDED') return call;
     const end = new Date(
       Math.max(at.getTime(), call.startedAt?.getTime() ?? call.createdAt.getTime()),
     );
     await tx.$executeRaw`UPDATE call_participants SET left_at = GREATEST(joined_at, ${end}), updated_at = now() WHERE call_id = ${call.id}::uuid AND left_at IS NULL`;
     await tx.callAdmission.deleteMany({ where: { callId: call.id } });
-    return tx.call.update({ where: { id: call.id }, data: { status: 'ENDED', endedAt: end } });
+    return tx.call.update({
+      where: { id: call.id },
+      data: { status: 'ENDED', endedAt: end, endReason: reason },
+    });
   }
   return {
     async create(
@@ -52,11 +61,19 @@ export function createCallRepository(db: PrismaClient) {
     ) {
       return db.$transaction(async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${input.groupId}, 0))`;
-        const current = await tx.call.findFirst({
+        let current = await tx.call.findFirst({
           where: { groupId: input.groupId, status: { not: 'ENDED' } },
         });
-        if (current && current.expiresAt > at) return current;
-        if (current) await finish(tx, current, current.expiresAt);
+        if (current) {
+          await tx.$executeRaw`SELECT id FROM calls WHERE id = ${current.id}::uuid FOR UPDATE`;
+          current = await tx.call.findUnique({ where: { id: current.id } });
+          if (current && current.status !== 'ENDED') {
+            const sessions = await tx.callParticipant.findMany({ where: { callId: current.id } });
+            const decision = callLifecycle(current, sessions, at);
+            if (!decision.reason) return current;
+            await finish(tx, current, at, decision.reason);
+          }
+        }
         const id = randomUUID();
         return tx.call.create({
           data: {
@@ -73,6 +90,25 @@ export function createCallRepository(db: PrismaClient) {
       });
     },
     find: (id: string) => db.call.findUnique({ where: { id } }),
+    details: (id: string) =>
+      db.call.findUnique({
+        where: { id },
+        include: { participants: { orderBy: { joinedAt: 'asc' } } },
+      }),
+    enforceLifecycle: (id: string, at: Date) =>
+      locked(id, async (tx, call) => {
+        if (call.status === 'ENDED') return call;
+        const sessions = await tx.callParticipant.findMany({ where: { callId: id } });
+        const decision = callLifecycle(call, sessions, at);
+        const current =
+          decision.answeredAt && !call.answeredAt
+            ? await tx.call.update({
+                where: { id },
+                data: { answeredAt: decision.answeredAt, status: 'ACTIVE' },
+              })
+            : call;
+        return decision.reason ? finish(tx, current, at, decision.reason) : current;
+      }),
     async provision(id: string, create: (call: Call) => Promise<string>, now: Date) {
       return locked(id, async (tx, call) => {
         if (call.status === 'ENDED' || call.expiresAt <= now)
@@ -99,6 +135,8 @@ export function createCallRepository(db: PrismaClient) {
       return locked(id, async (tx, call) => {
         if (call.status === 'ENDED' || call.expiresAt <= now || !call.roomSid)
           throw new AppError('RULE_VIOLATION', 'Call is unavailable');
+        if (!call.answeredAt && now.getTime() >= call.createdAt.getTime() + ANSWER_TIMEOUT_MS)
+          throw new AppError('RULE_VIOLATION', 'No answer. Call ended.');
         const [members, admissions] = await Promise.all([
           tx.callParticipant.findMany({
             where: { callId: id, leftAt: null },
@@ -149,12 +187,21 @@ export function createCallRepository(db: PrismaClient) {
       }),
     activeParticipants: (callId: string) =>
       db.callParticipant.findMany({ where: { callId, leftAt: null } }),
-    pending: () =>
-      db.call.findMany({
-        where: { OR: [{ status: { not: 'ENDED' } }, { roomDeletedAt: null }] },
-        orderBy: { createdAt: 'asc' },
-        take: 1000,
-      }),
+    pending: async () => {
+      const [active, cleanup] = await Promise.all([
+        db.call.findMany({
+          where: { status: { not: 'ENDED' } },
+          orderBy: { createdAt: 'asc' },
+          take: 1000,
+        }),
+        db.call.findMany({
+          where: { status: 'ENDED', roomDeletedAt: null },
+          orderBy: { createdAt: 'asc' },
+          take: 100,
+        }),
+      ]);
+      return [...active, ...cleanup];
+    },
     async webhook(event: RoomEvent) {
       const call = await db.call.findUnique({ where: { roomName: event.roomName } });
       if (!call) return;
@@ -216,7 +263,14 @@ export function createCallRepository(db: PrismaClient) {
         if (!current.startedAt)
           await tx.call.update({
             where: { id: call.id },
-            data: { status: 'ACTIVE', startedAt: joinedAt },
+            data: { startedAt: joinedAt },
+          });
+        const sessions = await tx.callParticipant.findMany({ where: { callId: call.id } });
+        const decision = callLifecycle(current, sessions, event.at);
+        if (decision.answeredAt && !current.answeredAt)
+          await tx.call.update({
+            where: { id: call.id },
+            data: { answeredAt: decision.answeredAt, status: 'ACTIVE' },
           });
       });
     },

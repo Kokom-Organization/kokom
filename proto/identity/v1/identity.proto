@@ -31,6 +31,8 @@ message User {
   string organization = 7;
   string role = 8;
   string status = 9;
+  string avatar_url = 10;
+  string bio = 11;
 }
 
 message GetUserRequest {

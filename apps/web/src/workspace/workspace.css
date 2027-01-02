@@ -370,7 +370,7 @@ input:is([type='checkbox'], [type='radio'], [type='range']) {
   padding-top: 32px;
 }
 .ws-single-pane > .ws-content > .ws-call-history {
-  max-width: 620px;
+  max-width: 1000px;
 }
 .ws-call-count {
   color: var(--ws-muted);
@@ -1323,8 +1323,14 @@ input:is([type='checkbox'], [type='radio'], [type='range']) {
   border: 1px solid var(--ws-line);
   box-shadow: 0 20px 70px #0004;
   border-radius: 12px;
-  max-width: calc(100vw - 24px);
+  max-width: min(560px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
+}
+.ws-app .chat-attachment-dialog {
+  max-width: min(720px, calc(100vw - 32px));
+}
+.ws-app :is(.chat-photo-dialog, .kg-photo-viewer) {
+  max-width: min(900px, calc(100vw - 32px));
 }
 .ws-app dialog::backdrop,
 .ws-app .kg-modal-backdrop {
@@ -1526,6 +1532,7 @@ input:is([type='checkbox'], [type='radio'], [type='range']) {
   font-size: 16px;
 }
 .ws-app .chat-header :is(.chat-details, .chat-header-action) {
+  border: 0;
   display: grid;
   place-items: center;
   margin: 0;

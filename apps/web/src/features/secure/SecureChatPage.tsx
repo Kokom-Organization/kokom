@@ -25,6 +25,9 @@ import { useWorkspace } from '../../workspace/context.tsx';
 import { SecureAttachment } from './SecureAttachment.tsx';
 import { Filters } from '../../workspace/components.tsx';
 import { EmojiPicker } from '../chat/EmojiPicker.tsx';
+import { Avatar } from '../../ui/Avatar.tsx';
+
+import { ChatCallEntry, chatTimeline, useChatCalls } from '../calls/ChatCallEntry.tsx';
 
 export function SecureChatPage() {
   const { id, room } = useParams();
@@ -62,6 +65,7 @@ function SecureChat({ roomId, group }: { roomId: string; group: boolean }) {
     queryFn: () => api.audience(roomId),
     refetchInterval: 15000,
   });
+  const calls = useChatCalls(roomId, Boolean(key) && Boolean(audience.data));
   const history = useInfiniteQuery({
     queryKey: ['secure-messages', roomId, uid],
     initialPageParam: undefined as string | undefined,
@@ -253,7 +257,7 @@ function SecureChat({ roomId, group }: { roomId: string; group: boolean }) {
   });
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: 'end' });
-  }, [messages.at(-1)?.id]);
+  }, [messages.at(-1)?.id, calls.data?.pages[0]?.items[0]?.id]);
   async function send() {
     if (!key || (!text.trim() && !file) || working) return;
     setWorking(true);
@@ -335,6 +339,16 @@ function SecureChat({ roomId, group }: { roomId: string; group: boolean }) {
           .includes(search.toLowerCase()))
     );
   });
+  const visibleCalls = (calls.data?.pages.flatMap((page) => page.items) ?? []).filter(
+    (entry) =>
+      fileKind === 'all' &&
+      (!preferences[roomId]?.deletedAt || entry.createdAt > preferences[roomId].deletedAt!) &&
+      (!search.trim() ||
+        `${entry.videoEnabled ? 'Video' : 'Audio'} call ${entry.participants.map((p) => p.name ?? '').join(' ')}`
+          .toLowerCase()
+          .includes(search.trim().toLowerCase())),
+  );
+  const timeline = chatTimeline(visible, visibleCalls);
   return (
     <section className="chat-layout secure-layout">
       <div className="chat-panel">
@@ -342,9 +356,15 @@ function SecureChat({ roomId, group }: { roomId: string; group: boolean }) {
           <Link to="/groups" className="ws-icon-button" aria-label="Back to chats">
             <Icon name="back" />
           </Link>
-          <span className="chat-mini-avatar">
-            <Icon name="check" />
-          </span>
+          <Avatar
+            image={
+              group
+                ? groupQuery.data?.avatarUrl
+                : audience.data?.find((person) => person.userId !== uid)?.avatarUrl
+            }
+            name={name}
+            className="chat-mini-avatar"
+          />
           <div className="secure-heading">
             <h2>{name}</h2>
             <p>End-to-end encrypted · {audience.data?.length ?? '…'} participants</p>
@@ -510,8 +530,23 @@ function SecureChat({ roomId, group }: { roomId: string; group: boolean }) {
                   Load earlier messages
                 </button>
               )}
+              {calls.hasNextPage && fileKind === 'all' && (
+                <button
+                  className="chat-older"
+                  disabled={calls.isFetchingNextPage}
+                  onClick={() => void calls.fetchNextPage()}
+                >
+                  Load earlier calls
+                </button>
+              )}
+              {calls.isError && (
+                <div className="chat-error">
+                  Call history could not load.{' '}
+                  <button onClick={() => void calls.refetch()}>Retry call history</button>
+                </div>
+              )}
               {history.isPending && <p role="status">Opening your messages…</p>}
-              {!history.isPending && !messages.length && (
+              {!history.isPending && !messages.length && !visibleCalls.length && (
                 <div className="chat-empty">
                   <span>
                     <Icon name="check" size={32} />
@@ -524,7 +559,10 @@ function SecureChat({ roomId, group }: { roomId: string; group: boolean }) {
                   </p>
                 </div>
               )}
-              {visible.map((message) => {
+              {timeline.map((entry) => {
+                if (entry.kind === 'call')
+                  return <ChatCallEntry key={entry.id} call={entry.value} direct={!group} />;
+                const message = entry.value;
                 const plain = opened[message.id];
                 return (
                   <article

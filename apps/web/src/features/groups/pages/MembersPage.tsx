@@ -6,6 +6,7 @@ import { ErrorBanner } from '../components/ErrorBanner.tsx';
 import { ConfirmAction } from '../components/ConfirmAction.tsx';
 import { InviteModal } from '../components/InviteModal.tsx';
 import { Icon } from '../../../ui/Icon.tsx';
+import { Avatar } from '../../../ui/Avatar.tsx';
 
 export function MembersPage({ embedded = false }: { embedded?: boolean }) {
   const { id = '' } = useParams();
@@ -162,9 +163,11 @@ export function MembersPage({ embedded = false }: { embedded?: boolean }) {
             const isSelf = member.userId === user.id;
             return (
               <li key={member.id} className="group-member-row">
-                <span
+                <Avatar
+                  image={member.avatarUrl}
+                  name={api.getUserName(member.userId)}
+                  decorative
                   className={`group-member-avatar ${member.role === 'OWNER' ? 'is-owner' : ''}`}
-                  aria-hidden="true"
                 >
                   {api
                     .getUserName(member.userId)
@@ -174,7 +177,7 @@ export function MembersPage({ embedded = false }: { embedded?: boolean }) {
                     .map((part) => part.charAt(0))
                     .join('')
                     .toUpperCase()}
-                </span>
+                </Avatar>
                 <div className="group-member-name">
                   <strong>
                     {api.getUserName(member.userId)} {isSelf ? '(You)' : ''}

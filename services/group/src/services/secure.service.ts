@@ -181,6 +181,7 @@ export function createSecureService(deps: {
         return {
           userId: id,
           name: profiles.find((p) => p.id === id)?.name ?? 'Member',
+          avatarUrl: profiles.find((p) => p.id === id)?.avatarUrl || null,
           publicKey: key?.public_key ?? null,
           fingerprint: key?.fingerprint ?? null,
         };
@@ -244,6 +245,7 @@ export function createSecureService(deps: {
       return rooms.map((r) => ({
         ...r,
         name: profiles.find((p) => p.id === r.peer)?.name ?? 'Private conversation',
+        avatarUrl: profiles.find((p) => p.id === r.peer)?.avatarUrl || null,
       }));
     },
     async history(room: string, uid: string, before?: string) {

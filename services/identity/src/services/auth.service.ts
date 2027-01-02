@@ -57,7 +57,10 @@ export interface AuthService {
   refresh(refreshToken: string): Promise<AuthTokensResponse>;
   logout(refreshToken: string): Promise<void>;
   getMe(userId: string): Promise<PublicUserDto>;
-  updateMe(userId: string, input: { name?: string; phone?: string | null }): Promise<PublicUserDto>;
+  updateMe(
+    userId: string,
+    input: { name?: string; phone?: string | null; avatarUrl?: string | null; bio?: string },
+  ): Promise<PublicUserDto>;
   getUserEntityById(userId: string): Promise<UserEntity>;
   getUserEntitiesByIds(userIds: string[]): Promise<UserEntity[]>;
 }

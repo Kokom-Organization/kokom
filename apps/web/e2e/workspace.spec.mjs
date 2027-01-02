@@ -5,6 +5,151 @@ const id = '10000000-0000-4000-8000-000000000001';
 const conversations = (page) => page.getByRole('complementary', { name: 'Conversations' });
 const groupLink = (page) => conversations(page).getByRole('link').filter({ hasText: group });
 
+test('chat keeps call history between messages after hanging up', async ({ page }) => {
+  await page.goto(`/groups/${id}`);
+  await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Before our call');
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+  await expect(
+    page.locator('[data-message-id]').filter({ hasText: 'Before our call' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Call group', exact: true }).click();
+  await page.getByRole('button', { name: 'End call', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/groups/${id}$`));
+  const card = page.getByRole('article', { name: 'Audio call', exact: true });
+  await expect(card).toContainText('Call ended');
+  await expect(card).toContainText('0 people joined');
+  await expect(card.getByRole('time')).toHaveCount(1);
+  await page.getByRole('textbox', { name: 'Message', exact: true }).fill('After our call');
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+  await expect(
+    page.locator('[data-message-id]').filter({ hasText: 'After our call' }),
+  ).toBeVisible();
+  const entries = await page.locator('.chat-messages article').allTextContents();
+  const before = entries.findIndex((text) => text.includes('Before our call'));
+  const call = entries.findIndex((text) => text.includes('Audio call'));
+  const after = entries.findIndex((text) => text.includes('After our call'));
+  expect(before).toBeLessThan(call);
+  expect(call).toBeLessThan(after);
+  await page
+    .getByRole('navigation', { name: 'Main navigation' })
+    .getByRole('link', { name: 'Calls', exact: true })
+    .click();
+  await page
+    .getByRole('navigation', { name: 'Main navigation' })
+    .getByRole('link', { name: 'Chats', exact: true })
+    .click();
+  await groupLink(page).click();
+  await expect(card).toHaveCount(1);
+  await expect(card).toContainText('Call ended');
+});
+
+test('call controls stay in the viewport and history uses a readable desktop width', async ({
+  page,
+}) => {
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 700 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto(`/groups/${id}`);
+    await page.getByRole('button', { name: 'Call group', exact: true }).click();
+    await expect(page.locator('.cr-welcome h2')).toHaveText(group);
+    const end = page.locator('.cr-stage').getByRole('button', { name: 'End call', exact: true });
+    await expect(page.locator('.cr-toolbar')).toHaveCount(0);
+    await expect(end).toBeInViewport({ ratio: 1 });
+    await expect(
+      page.getByRole('button', { name: 'Enable microphone', exact: true }),
+    ).toBeInViewport({ ratio: 1 });
+    await end.click();
+    await expect(page).toHaveURL(new RegExp(`/groups/${id}$`));
+    await expect(page.locator('.cr-room')).toHaveCount(0);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page
+    .getByRole('navigation', { name: 'Main navigation' })
+    .getByRole('link', { name: 'Calls', exact: true })
+    .click();
+  await expect(page.locator('.ws-call-record').first()).toBeVisible();
+  expect((await page.locator('.ws-call-history').boundingBox()).width).toBeGreaterThan(850);
+});
+
+test('notifications live in settings and accounts support profile pictures and bios', async ({
+  page,
+}) => {
+  await page.goto('/profile');
+  await expect(page.locator('.ws-topbar').getByRole('link', { name: /Notifications/ })).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole('main').getByText('Organization', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Edit Profile', exact: true }).click();
+  const picture = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#536795';
+    ctx.fillRect(0, 0, 64, 64);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  await page.getByLabel('Profile picture', { exact: true }).setInputFiles({
+    name: 'avatar.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(picture, 'base64'),
+  });
+  await page
+    .getByRole('textbox', { name: 'Bio', exact: true })
+    .fill('Coffee, good company, and weekend plans.');
+  await page.getByRole('button', { name: 'Save profile', exact: true }).click();
+  await expect(page.locator('.ws-profile-avatar img')).toBeVisible();
+  await expect(page.getByRole('main')).toContainText('Coffee, good company, and weekend plans.');
+  await expect(page.locator('.ws-sidebar-profile-avatar img')).toBeVisible();
+  await page
+    .getByRole('navigation', { name: 'Main navigation' })
+    .getByRole('link', { name: 'Settings', exact: true })
+    .click();
+  await page.getByRole('tab', { name: 'Notifications', exact: true }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Recent notifications', exact: true }),
+  ).toBeVisible();
+  await page.goto(`/groups/${id}/settings`);
+  await page.getByLabel('Group profile picture', { exact: true }).setInputFiles({
+    name: 'group.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(picture, 'base64'),
+  });
+  await expect(page.getByRole('status')).toContainText('Group picture updated.');
+  await expect(page.locator('.group-profile-avatar img')).toBeVisible();
+  await page.getByRole('link', { name: 'Back to chat', exact: true }).click();
+  await expect(page.locator('.chat-mini-avatar img')).toBeVisible();
+});
+
+test('calls with nobody joined disconnect automatically after 30 seconds', async ({ page }) => {
+  await page.clock.install();
+  await page.goto(`/groups/${id}`);
+  await page.getByRole('button', { name: 'Call group', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Audio call', exact: true })).toBeVisible();
+  await page.clock.fastForward(31000);
+  await expect(page).toHaveURL(new RegExp(`/groups/${id}$`));
+  await expect(page.locator('.cr-room')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Join room', exact: true })).toHaveCount(0);
+});
+
+test('group call buttons start and open the call directly from chat and group details', async ({
+  page,
+}) => {
+  for (const path of [`/groups/${id}`, `/groups/${id}/members`]) {
+    await page.goto(path);
+    await page.getByRole('button', { name: 'Call group', exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/groups/${id}/calls/[^/?]+\\?video=0$`));
+    await expect(page.getByRole('heading', { name: 'Audio call', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Group calls', exact: true })).toHaveCount(0);
+    await page
+      .getByRole('navigation', { name: 'Main navigation' })
+      .getByRole('link', { name: 'Calls', exact: true })
+      .click();
+    await expect(page.getByRole('article', { name: `Call in ${group}` })).toHaveCount(1);
+  }
+});
+
 test('shared locations render a live map card and stopping removes the sender position', async ({
   page,
   context,
@@ -56,7 +201,7 @@ test('shared locations render a live map card and stopping removes the sender po
   await expect.poll(() => page.evaluate(() => window.activeLocationWatches.size)).toBe(0);
 });
 
-test('call history shows only the group and joined, started, duration details', async ({
+test('call history shows attendees in place without redirecting to the call-start page', async ({
   page,
 }) => {
   await page.goto(`/groups/${id}/calls`);
@@ -65,15 +210,17 @@ test('call history shows only the group and joined, started, duration details', 
     .getByRole('navigation', { name: 'Main navigation' })
     .getByRole('link', { name: 'Calls', exact: true })
     .click();
-  const row = page
-    .getByRole('main')
-    .getByRole('link')
-    .filter({ has: page.getByRole('heading', { name: group, exact: true }) });
+  const row = page.getByRole('main').getByRole('article', { name: `Call in ${group}` });
   await expect(row).toBeVisible();
   await expect(row).toContainText('Joined0 people');
   await expect(row).toContainText('StartedNot started');
   await expect(row).toContainText('Duration0 min');
   await expect(row.locator('dd')).toHaveCount(3);
+  await expect(row.getByRole('heading', { name: 'Who joined' })).toBeVisible();
+  await expect(row).toContainText('No one joined this call.');
+  await row.getByRole('heading', { name: group, exact: true }).click();
+  await expect(page).toHaveURL(/\/calls$/);
+  await expect(page.getByRole('heading', { name: 'Group calls', exact: true })).toHaveCount(0);
 });
 
 test('emoji picker searches the full library, inserts flags and supports Escape on a phone', async ({
@@ -460,11 +607,10 @@ test('mobile group creation and every feature destination fit the viewport', asy
     ['Events', 'events'],
     ['Media', 'photos'],
     ['Location', 'location'],
-    ['Calls', 'calls'],
   ]) {
     await page.goto(`${created}/members`);
     await page
-      .getByRole('navigation', { name: label === 'Calls' ? 'Group actions' : 'Group sections' })
+      .getByRole('navigation', { name: 'Group sections' })
       .getByRole('link', { name: label, exact: true })
       .click();
     await expect(page).toHaveURL(new RegExp(`/${path}$`));

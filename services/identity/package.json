@@ -22,6 +22,7 @@
   "dependencies": {
     "@grpc/grpc-js": "^1.14.7",
     "@grpc/proto-loader": "^0.8.1",
+    "@kokom/common": "workspace:^",
     "@prisma/client": "6.19.0",
     "express": "5",
     "grpc-health-check": "^2.1.0",
@@ -32,12 +33,12 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@kokom/testing": "workspace:*",
     "@types/express": "5",
     "@types/node": "24",
     "prisma": "6.19.0",
     "socket.io-client": "^4.8.4",
-    "typescript": "5.6.3",
-    "@kokom/testing": "workspace:*"
+    "typescript": "5.6.3"
   },
   "imports": {
     "#prisma": "./generated/client/index.js"

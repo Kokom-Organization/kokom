@@ -14,7 +14,7 @@ function privateRoom(notification: { title: string; body: string }) {
   }
 }
 
-export function NotificationsPage() {
+export function NotificationsPage({ embedded = false }: { embedded?: boolean }) {
   const api = useGroupApi();
   const queryClient = useQueryClient();
   const user = api.getCurrentUser();
@@ -23,6 +23,7 @@ export function NotificationsPage() {
   const notificationsQuery = useQuery({
     queryKey: ['notifications', user.id],
     queryFn: () => api.listNotifications(undefined, 50),
+    refetchInterval: 15000,
   });
 
   const markReadMutation = useMutation({
@@ -40,7 +41,7 @@ export function NotificationsPage() {
     <section className="kg-page kg-narrow">
       <div className="kg-row-between">
         <div>
-          <h1>Notifications</h1>
+          {embedded ? <h2>Recent notifications</h2> : <h1>Notifications</h1>}
           <p className="kg-muted">
             {unreadCount} unread for <strong>{user.name}</strong>
           </p>

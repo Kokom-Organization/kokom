@@ -105,6 +105,8 @@ export function createInMemoryIdentityRepository(seedDefaultRules = true): Ident
         ...user,
         ...(input.name !== undefined ? { name: input.name } : {}),
         ...(input.phone !== undefined ? { phone: input.phone } : {}),
+        ...(input.avatarUrl !== undefined ? { avatarUrl: input.avatarUrl } : {}),
+        ...(input.bio !== undefined ? { bio: input.bio } : {}),
         updatedAt: new Date(),
       };
       users.set(id, updated);

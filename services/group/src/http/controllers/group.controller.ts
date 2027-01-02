@@ -1,5 +1,6 @@
 import type { RequestHandler } from 'express';
 import { z } from 'zod';
+import { isAvatarImage, MAX_AVATAR_LENGTH } from '@kokom/common';
 import { parsePagination } from '../../adapters/common.ts';
 import type { GroupService } from '../../services/group.service.ts';
 
@@ -9,6 +10,25 @@ const groupNameSchema = z.object({ name: z.string().trim().min(1).max(120) });
 const transferOwnershipSchema = z.object({ newOwnerId: z.string().uuid() });
 
 export function createGroupController(groupService: GroupService) {
+  const updateProfile: RequestHandler = (request, response, next) => {
+    void (async () => {
+      try {
+        const { id } = idParamSchema.parse(request.params);
+        const body = z
+          .object({
+            avatarUrl: z
+              .string()
+              .max(MAX_AVATAR_LENGTH)
+              .refine(isAvatarImage, 'Choose a valid JPEG, PNG or WebP group picture')
+              .nullable(),
+          })
+          .parse(request.body);
+        response.json(await groupService.updateProfile(request.user!, id, body.avatarUrl));
+      } catch (error) {
+        next(error);
+      }
+    })();
+  };
   const createGroup: RequestHandler = (request, response, next) => {
     void (async () => {
       try {
@@ -118,6 +138,7 @@ export function createGroupController(groupService: GroupService) {
   };
 
   return {
+    updateProfile,
     createGroup,
     listMyGroups,
     getGroup,
