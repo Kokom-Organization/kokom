@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { AppError } from '../adapters/common.ts';
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '#prisma';
 import type { PaginationInput } from '../adapters/common.ts';
 
 export type NotificationRecord = {

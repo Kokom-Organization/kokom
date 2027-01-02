@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from '#prisma';
 import { calculateSplit } from '../domain/calculate-split.ts';
 import { parseSplitInput } from '../domain/parse-split-input.ts';
 

@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from '#prisma';
 import { hashPassword } from '../src/services/password.service.ts';
 import { DEFAULT_GLOBAL_RULES } from '../src/types.ts';
 

@@ -13,6 +13,7 @@ export { AdminReportsPage } from './pages/AdminReportsPage.tsx';
 export { AdminRulesPage } from './pages/AdminRulesPage.tsx';
 export { AdminUsersPage } from './pages/AdminUsersPage.tsx';
 export { LoginPage } from './pages/LoginPage.tsx';
-export { ProfilePage } from './pages/ProfilePage.tsx';
+export { ProfilePage } from '../../workspace/ProfilePage.tsx';
+export { SettingsPage } from './pages/ProfilePage.tsx';
 export { SignupPage } from './pages/SignupPage.tsx';
 export * from './types.ts';

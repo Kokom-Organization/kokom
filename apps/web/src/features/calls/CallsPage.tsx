@@ -1,11 +1,13 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useCallApi } from './context.tsx';
 import { useGroupApi } from '../groups/context.tsx';
 import { useIdentityApi } from '../identity/context.tsx';
 import { ErrorBanner } from '../groups/components/ErrorBanner.tsx';
 import { Icon } from '../../ui/Icon.tsx';
+import { useSecureApi } from '../secure/api.tsx';
+import { CallHistoryDetails } from './CallHistoryDetails.tsx';
 
 export function CallsPage() {
   const { id = '' } = useParams(),
@@ -15,10 +17,24 @@ export function CallsPage() {
     navigate = useNavigate(),
     client = useQueryClient();
   const [video, setVideo] = useState(true);
+  const secure = useSecureApi();
+  const direct = useLocation().pathname.startsWith('/private/');
+  const callBase = `${direct ? '/private' : '/groups'}/${id}`;
   const userId = groups.getCurrentUser().id;
+  const group = useQuery({
+    queryKey: ['group', id, userId],
+    queryFn: () => groups.getGroup(id),
+    enabled: Boolean(id) && !direct,
+  });
   const members = useQuery({
     queryKey: ['members', id, userId],
-    queryFn: () => groups.listMembers(id, undefined, 100),
+    queryFn: async () =>
+      direct
+        ? {
+            items: (await secure.audience(id)).map((p) => ({ userId: p.userId, name: p.name })),
+            nextCursor: null,
+          }
+        : groups.listMembers(id, undefined, 100),
     enabled: Boolean(id),
   });
   const key = ['calls', id, userId];
@@ -34,19 +50,21 @@ export function CallsPage() {
     queryFn: () => identity.getEffectiveRules(),
   });
   const start = useMutation({
-    mutationFn: () => api.start(id, video),
+    mutationFn: (videoEnabled: boolean) => api.start(id, videoEnabled),
     onSuccess: (call) => {
       void client.invalidateQueries({ queryKey: key });
-      navigate(`/groups/${id}/calls/${call.callId}?video=${call.videoEnabled ? '1' : '0'}`, {
+      navigate(`${callBase}/calls/${call.callId}?video=${call.videoEnabled ? '1' : '0'}`, {
         state: { autoJoin: true },
       });
     },
   });
   return (
     <section className="kg-page km-page cr-lobby">
-      <Link to={`/groups/${id}`}>← Group chat</Link>
+      <Link to={direct ? `/secure/${id}` : `/groups/${id}`}>
+        ← {direct ? 'Private chat' : 'Group chat'}
+      </Link>
       <p className="km-eyebrow">Stay connected</p>
-      <h1>Group calls</h1>
+      <h1>{direct ? 'Private calls' : 'Group calls'}</h1>
       <p className="kg-muted">
         Start a conversation or answer your group. Your microphone turns on when you start or
         answer; your camera stays off until you enable it.
@@ -66,9 +84,17 @@ export function CallsPage() {
           <button
             className="kg-btn kg-btn-primary"
             disabled={start.isPending || rules.data?.['feature.calls'] !== true}
-            onClick={() => start.mutate()}
+            onClick={() => start.mutate(video)}
           >
             {start.isPending ? 'Starting…' : 'Start call'}
+          </button>
+          <button
+            className="kg-btn kg-btn-secondary"
+            disabled={start.isPending || rules.data?.['feature.calls'] !== true}
+            onClick={() => start.mutate(false)}
+          >
+            <Icon name="call" size={17} />
+            Voice call
           </button>
         </div>
         {rules.data?.['feature.calls'] === false && (
@@ -85,48 +111,24 @@ export function CallsPage() {
         {history.isPending && <p role="status">Loading calls…</p>}
         {history.data?.pages[0].items.length === 0 && <p>No calls yet.</p>}
         {history.data?.pages
-          .flatMap((p) => p.items)
-          .map((c) => (
-            <article className="km-ledger-row" key={c.id}>
+          .flatMap((page) => page.items)
+          .map((call) => (
+            <article className="km-ledger-row" key={call.id}>
               <div className="kg-row-between">
                 <div>
-                  <h3>
-                    {c.videoEnabled ? 'Video call' : 'Audio call'}{' '}
-                    <span className="kg-badge">{c.status}</span>
-                  </h3>
-                  <p>
-                    {new Date(c.createdAt).toLocaleString()} · {c.participants.length} attendance
-                    sessions
-                  </p>
+                  <h3>{direct ? 'Private conversation' : (group.data?.name ?? 'Group call')}</h3>
+                  <CallHistoryDetails call={call} />
                 </div>
-                {c.status !== 'ENDED' && (
+                {call.status !== 'ENDED' && (
                   <Link
                     className="kg-btn kg-btn-primary"
-                    to={`/groups/${id}/calls/${c.id}?video=${c.videoEnabled ? '1' : '0'}`}
+                    to={`${callBase}/calls/${call.id}?video=${call.videoEnabled ? '1' : '0'}`}
                     state={{ autoJoin: true }}
                   >
                     Join call
                   </Link>
                 )}
               </div>
-              {c.endedAt && (
-                <p className="kg-muted">Ended {new Date(c.endedAt).toLocaleString()}</p>
-              )}
-              <details>
-                <summary>Attendance</summary>
-                {!c.participants.length && <p>No attendance recorded.</p>}
-                {c.participants.map((p) => (
-                  <p key={p.id}>
-                    {groups.getUserName(p.userId)} · Joined{' '}
-                    {new Date(p.joinedAt).toLocaleTimeString()} ·{' '}
-                    {p.leftAt
-                      ? `Left ${new Date(p.leftAt).toLocaleTimeString()}`
-                      : c.status === 'ENDED'
-                        ? 'Session closed'
-                        : 'In call'}
-                  </p>
-                ))}
-              </details>
             </article>
           ))}
         {history.hasNextPage && (

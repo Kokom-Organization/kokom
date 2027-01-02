@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from '#prisma';
 
 import { fixtures } from '@kokom/testing/fixtures';
 const ALICE_ID = fixtures.alice;

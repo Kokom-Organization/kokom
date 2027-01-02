@@ -85,11 +85,26 @@ export function createHttpLocationApi(options: HttpClientOptions): LocationApi {
         { durationMinutes },
       );
       writeShare(groupId, result);
+      if (typeof window !== 'undefined') {
+        (
+          window as Window & {
+            KokomAndroid?: { startLocation(group: string, token: string, until: number): void };
+          }
+        ).KokomAndroid?.startLocation(
+          groupId,
+          options.getAccessToken()?.replace(/^Bearer /, '') ?? '',
+          Date.parse(result.expiresAt),
+        );
+      }
       return result;
     },
     async stopSharing(groupId) {
       await call<void>('DELETE', `/api/groups/${encodeURIComponent(groupId)}/location/share`);
       writeShare(groupId, null);
+      if (typeof window !== 'undefined')
+        (
+          window as Window & { KokomAndroid?: { stopLocation(): void } }
+        ).KokomAndroid?.stopLocation();
     },
     updatePosition(groupId, coords) {
       return call<void>('PUT', `/api/groups/${encodeURIComponent(groupId)}/location`, coords);

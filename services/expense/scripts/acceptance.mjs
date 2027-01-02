@@ -189,7 +189,7 @@ if (process.env.ACCEPTANCE_FAULTS === '1') {
       'node',
       '--input-type=module',
       '-e',
-      `import {PrismaClient} from '@prisma/client'; const db = new PrismaClient(); try { ${code} } finally { await db.$disconnect(); }`,
+      `import {PrismaClient} from '#prisma'; const db = new PrismaClient(); try { ${code} } finally { await db.$disconnect(); }`,
     );
   const eventId = randomUUID();
   let recovered = false;

@@ -3,6 +3,8 @@
   "private": true,
   "packageManager": "pnpm@9.15.0",
   "scripts": {
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test:prisma-clients": "pnpm --workspace-concurrency=3 -r --if-present db:generate && node --test scripts/prisma-clients.test.mjs",
     "gateway:dev": "pnpm --filter @kokom/gateway dev",
     "gateway:stop": "pnpm --filter @kokom/gateway stop",
     "test:gateway": "pnpm --filter @kokom/gateway test",
@@ -20,7 +22,8 @@
     "smoke": "node scripts/smoke.mjs",
     "test:lan": "node scripts/lan-check.mjs",
     "stack:logs": "node scripts/stack.mjs logs",
-    "proto:lint": "node scripts/proto-lint.mjs"
+    "proto:lint": "node scripts/proto-lint.mjs",
+    "android:build": "powershell -ExecutionPolicy Bypass -File scripts/build-android.ps1"
   },
   "devDependencies": {
     "prettier": "3.3.3",

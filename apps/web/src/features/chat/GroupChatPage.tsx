@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { useGroupApi } from '../groups/context.tsx';
 import { useChatApi, messageId, type Draft, type Message } from './api.tsx';
@@ -9,6 +9,10 @@ import { SharedMessage } from './SharedMessage.tsx';
 import { ChatAttachments } from './ChatAttachments.tsx';
 import { VoiceRecorder } from './VoiceRecorder.tsx';
 import { VoiceNotePlayer as LocalAudio } from './VoiceNotePlayer.tsx';
+import { useWorkspace } from '../../workspace/context.tsx';
+import { MessageReceipt } from './MessageReceipt.tsx';
+import { useMessageReceipts } from './useMessageReceipts.ts';
+import { EmojiPicker } from './EmojiPicker.tsx';
 
 type Pending = { draft: Draft; error?: string; sending: boolean };
 function dayLabel(value: string) {
@@ -28,14 +32,33 @@ function Chat({ id }: { id: string }) {
   const groups = useGroupApi(),
     api = useChatApi(),
     user = groups.getCurrentUser();
-  const [text, setText] = useState(''),
+  const client = useQueryClient();
+  const { preferences, change } = useWorkspace();
+  const draftKey = `kokom.draft.${user.id}.${id}`;
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [text, setText] = useState(() => {
+      try {
+        return sessionStorage.getItem(draftKey) ?? '';
+      } catch {
+        return '';
+      }
+    }),
     [voice, setVoice] = useState<{ audio: Blob; durationMs: number } | null>(null),
-    [pending, setPending] = useState<Pending[]>([]),
-    [live, setLive] = useState('Connecting…');
+    [pending, setPending] = useState<Pending[]>([]);
   const bottom = useRef<HTMLDivElement>(null),
     scroller = useRef<HTMLDivElement>(null),
     nearBottom = useRef(true),
     sending = useRef(new Set<string>());
+  useEffect(() => {
+    try {
+      if (text) sessionStorage.setItem(draftKey, text);
+      else sessionStorage.removeItem(draftKey);
+    } catch {
+      /* Drafts remain available while the page is open. */
+    }
+  }, [text, draftKey]);
   const group = useQuery({ queryKey: ['group', id, user.id], queryFn: () => groups.getGroup(id) });
   const members = useQuery({
     queryKey: ['members', id, user.id],
@@ -43,6 +66,7 @@ function Chat({ id }: { id: string }) {
     enabled: Boolean(group.data),
   });
   const history = useInfiniteQuery({
+    refetchInterval: 3000,
     queryKey: ['chat', id, user.id],
     queryFn: ({ pageParam }) => api.list(id, pageParam),
     initialPageParam: undefined as string | undefined,
@@ -51,7 +75,8 @@ function Chat({ id }: { id: string }) {
   });
   const refresh = useCallback(() => {
     void history.refetch();
-  }, [history.refetch]);
+    void client.invalidateQueries({ queryKey: ['chat-previews', user.id] });
+  }, [history.refetch, client, id, user.id]);
   useEffect(() => {
     if (!group.data) return;
     const controller = new AbortController();
@@ -59,10 +84,9 @@ function Chat({ id }: { id: string }) {
     async function connect() {
       if (controller.signal.aborted) return;
       try {
-        setLive('Live chat');
         await api.watch(id, refresh, controller.signal);
       } catch {
-        if (!controller.signal.aborted) setLive('Reconnecting…');
+        // Retry below while the conversation remains open.
       }
       if (!controller.signal.aborted) {
         refresh();
@@ -79,8 +103,32 @@ function Chat({ id }: { id: string }) {
     ...new Map(
       (history.data?.pages.flatMap((page) => page.items) ?? []).map((m) => [m.id, m]),
     ).values(),
-  ].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  ]
+    .filter(
+      (message) => !preferences[id]?.deletedAt || message.createdAt > preferences[id].deletedAt!,
+    )
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
   const newest = messages.at(-1)?.id;
+  useMessageReceipts({
+    roomId: id,
+    userId: user.id,
+    messages,
+    onDelivered: (ids) => api.acknowledge(id, ids, 'delivered'),
+    onRead: (ids) => api.acknowledge(id, ids, 'read'),
+  });
+  const newestAt = messages.at(-1)?.createdAt;
+  useEffect(() => {
+    if (newestAt && (!preferences[id]?.seenAt || newestAt > preferences[id].seenAt!)) {
+      change(id, { seenAt: newestAt });
+    }
+  }, [id, newestAt, preferences, change]);
+  const displayedMessages = search.trim()
+    ? messages.filter((message) =>
+        `${message.text ?? ''} ${message.senderName} ${message.shared?.title ?? ''}`
+          .toLowerCase()
+          .includes(search.trim().toLowerCase()),
+      )
+    : messages;
   useEffect(() => {
     if (nearBottom.current) bottom.current?.scrollIntoView({ block: 'end' });
   }, [newest, pending.length, voice]);
@@ -95,6 +143,7 @@ function Chat({ id }: { id: string }) {
     try {
       await api.send(id, draft);
       await history.refetch();
+      void client.invalidateQueries({ queryKey: ['chat-previews', user.id] });
       setPending((old) =>
         old.filter((item) => item.draft.clientMessageId !== draft.clientMessageId),
       );
@@ -184,12 +233,22 @@ function Chat({ id }: { id: string }) {
                 {members.data
                   ? `${members.data.items.length}${members.data.nextCursor ? '+' : ''} members`
                   : 'Group details'}
-                <span aria-hidden="true"> · </span>
-                <span className="chat-live-dot" />
-                {disabled ? 'Read-only' : live}
+                {disabled && ' · Read-only'}
               </p>
             </div>
           </Link>
+          <button
+            type="button"
+            className="ws-icon-button ws-chat-search-button"
+            aria-label="Search messages"
+            aria-expanded={searchOpen}
+            onClick={() => {
+              setSearchOpen(!searchOpen);
+              setSearch('');
+            }}
+          >
+            <Icon name="search" size={20} />
+          </button>
           <Link to={`/groups/${id}/calls`} aria-label="Group calls" className="chat-header-action">
             <Icon name="call" size={22} />
           </Link>
@@ -197,6 +256,40 @@ function Chat({ id }: { id: string }) {
             <Icon name="more" size={22} />
           </Link>
         </header>
+        {searchOpen && (
+          <div className="ws-message-search">
+            <Icon name="search" size={18} />
+            <input
+              autoFocus
+              type="search"
+              aria-label="Search messages in this chat"
+              placeholder="Search messages, people, and shared items"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  setSearchOpen(false);
+                  setSearch('');
+                }
+              }}
+            />
+            <span role="status">
+              {search.trim()
+                ? `${displayedMessages.length} found in loaded messages`
+                : 'Search this conversation'}
+            </span>
+            <button
+              className="ws-icon-button"
+              aria-label="Close message search"
+              onClick={() => {
+                setSearchOpen(false);
+                setSearch('');
+              }}
+            >
+              <Icon name="close" size={18} />
+            </button>
+          </div>
+        )}
         <div
           className="chat-messages"
           ref={scroller}
@@ -241,15 +334,16 @@ function Chat({ id }: { id: string }) {
             </div>
           )}
           {!denied &&
-            messages.map((message, index) => (
+            displayedMessages.map((message, index) => (
               <div key={message.id}>
                 {(!index ||
-                  new Date(messages[index - 1].createdAt).toDateString() !==
+                  new Date(displayedMessages[index - 1].createdAt).toDateString() !==
                     new Date(message.createdAt).toDateString()) && (
                   <div className="chat-day">{dayLabel(message.createdAt)}</div>
                 )}
                 <article
-                  className={`chat-message ${message.senderId === user.id ? 'chat-own' : ''} ${index > 0 && messages[index - 1].senderId === message.senderId && new Date(message.createdAt).getTime() - new Date(messages[index - 1].createdAt).getTime() < 300000 && new Date(messages[index - 1].createdAt).toDateString() === new Date(message.createdAt).toDateString() ? 'chat-grouped' : ''}`}
+                  data-message-id={message.id}
+                  className={`chat-message ${message.senderId === user.id ? 'chat-own' : ''} ${index > 0 && displayedMessages[index - 1].senderId === message.senderId && new Date(message.createdAt).getTime() - new Date(displayedMessages[index - 1].createdAt).getTime() < 300000 && new Date(displayedMessages[index - 1].createdAt).toDateString() === new Date(message.createdAt).toDateString() ? 'chat-grouped' : ''}`}
                 >
                   <div className="chat-avatar" aria-hidden="true">
                     {message.senderName.slice(0, 1)}
@@ -264,12 +358,15 @@ function Chat({ id }: { id: string }) {
                       ) : (
                         <SharedMessage message={message} />
                       )}
-                      <time dateTime={message.createdAt}>
-                        {new Date(message.createdAt).toLocaleTimeString(undefined, {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </time>
+                      <div className="chat-message-meta">
+                        <time dateTime={message.createdAt}>
+                          {new Date(message.createdAt).toLocaleTimeString(undefined, {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </time>
+                        {message.senderId === user.id && <MessageReceipt counts={message} />}
+                      </div>
                     </div>
                   </div>
                 </article>
@@ -313,6 +410,20 @@ function Chat({ id }: { id: string }) {
           </p>
         ) : (
           <div className="chat-compose">
+            {emojiOpen && (
+              <EmojiPicker
+                onClose={() => setEmojiOpen(false)}
+                onSelect={(emoji) => {
+                  setText((old) => old + emoji);
+                  setEmojiOpen(false);
+                  requestAnimationFrame(() =>
+                    document
+                      .querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')
+                      ?.focus(),
+                  );
+                }}
+              />
+            )}
             {voice && (
               <div className="chat-preview">
                 <span>Voice note preview</span>
@@ -330,6 +441,15 @@ function Chat({ id }: { id: string }) {
               </div>
             )}
             <div className="chat-input-row">
+              <button
+                type="button"
+                className="ws-icon-button"
+                aria-label="Choose emoji"
+                aria-expanded={emojiOpen}
+                onClick={() => setEmojiOpen(!emojiOpen)}
+              >
+                <Icon name="smile" size={23} />
+              </button>
               <ChatAttachments
                 groupId={id}
                 onShared={refresh}
@@ -365,6 +485,10 @@ function Chat({ id }: { id: string }) {
                     }
                   }}
                 />
+                <VoiceRecorder
+                  disabled={Boolean(voice)}
+                  onReady={(audio, durationMs) => setVoice({ audio, durationMs })}
+                />
                 <button
                   className="chat-send"
                   type="submit"
@@ -375,10 +499,6 @@ function Chat({ id }: { id: string }) {
                 </button>
               </form>
             </div>
-            <VoiceRecorder
-              disabled={Boolean(voice)}
-              onReady={(audio, durationMs) => setVoice({ audio, durationMs })}
-            />
           </div>
         )}
       </div>

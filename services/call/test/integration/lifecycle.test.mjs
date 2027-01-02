@@ -5,7 +5,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from '#prisma';
 import { AccessToken } from 'livekit-server-sdk';
 import { createAuthVerifier } from '@kokom/auth-verify';
 import { createRulesClient } from '@kokom/rules';

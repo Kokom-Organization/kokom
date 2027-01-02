@@ -42,8 +42,14 @@ import { createHttpCallApi } from './features/calls/http-api.ts';
 import { createFakeCallApi } from './features/calls/fake-api.ts';
 import { CallsPage } from './features/calls/CallsPage.tsx';
 import { IncomingCallBanner } from './features/calls/IncomingCallBanner.tsx';
-import { AppHeader, MobileDock } from './ui/Navigation.tsx';
+import { AppHeader } from './ui/Navigation.tsx';
+import { Workspace } from './workspace/Workspace.tsx';
+import { WorkspaceProvider } from './workspace/context.tsx';
+import { ToolsPage } from './workspace/ToolsPage.tsx';
+import { LoadingState } from './workspace/components.tsx';
+import { createSecureApi, SecureContext } from './features/secure/api.tsx';
 import { createBrowserSession } from './session.ts';
+import { serviceUrl } from './service-url.ts';
 import { ChatContext, createFakeChatApi, createHttpChatApi } from './features/chat/api.tsx';
 import type { IdentityApi } from './features/identity/types.ts';
 import 'leaflet/dist/leaflet.css';
@@ -58,20 +64,30 @@ import './features/calls/calls.css';
 import './features/calls/incoming.css';
 import './features/groups/group-space.css';
 import './features/chat/attachments.css';
+import './workspace/workspace.css';
+import './features/secure/secure.css';
 import { GroupDetailsLayout } from './features/groups/components/GroupDetailsLayout.tsx';
 
 const REAL = import.meta.env.VITE_API_MODE !== 'fake';
-const GATEWAY =
-  import.meta.env.VITE_GATEWAY_URL ||
-  (import.meta.env.PROD ? window.location.origin : 'http://localhost:8080');
-const IDENTITY = import.meta.env.VITE_IDENTITY_URL || GATEWAY;
-const LOCATION = import.meta.env.VITE_LOCATION_URL || GATEWAY;
+const GATEWAY = serviceUrl(
+  import.meta.env.VITE_GATEWAY_URL,
+  import.meta.env.PROD ? window.location.origin : 'http://localhost:8080',
+  import.meta.env.PROD,
+);
+const IDENTITY = serviceUrl(import.meta.env.VITE_IDENTITY_URL, GATEWAY, import.meta.env.PROD);
+const LOCATION = serviceUrl(import.meta.env.VITE_LOCATION_URL, GATEWAY, import.meta.env.PROD);
 const session = createBrowserSession(IDENTITY, window);
 const ExpensesPage = lazy(() =>
   import('./features/expenses/ExpensesPage.tsx').then((m) => ({ default: m.ExpensesPage })),
 );
 const CallRoomPage = lazy(() =>
   import('./features/calls/CallRoomPage.tsx').then((m) => ({ default: m.CallRoomPage })),
+);
+const SecureChatPage = lazy(() =>
+  import('./features/secure/SecureChatPage.tsx').then((m) => ({ default: m.SecureChatPage })),
+);
+const PrivateChatsPage = lazy(() =>
+  import('./features/secure/PrivateChatsPage.tsx').then((m) => ({ default: m.PrivateChatsPage })),
 );
 function ExpenseRoute() {
   const { id } = useParams();
@@ -96,6 +112,16 @@ function AppRoutes({ userId, admin }: { userId: string; admin: boolean }) {
     { path: '/groups/:id/expenses', element: <ExpenseRoute /> },
     { path: '/groups/:id/calls', element: <CallsPage /> },
     { path: '/groups/:id/calls/:callId', element: <RoomRoute /> },
+    { path: '/groups/:id/secure', element: <SecureChatPage /> },
+    { path: '/secure/:room', element: <SecureChatPage /> },
+    { path: '/private', element: <PrivateChatsPage /> },
+    { path: '/private/:id/calls', element: <CallsPage /> },
+    { path: '/private/:id/calls/:callId', element: <RoomRoute /> },
+    { path: '/people', element: <Navigate to="/groups" replace /> },
+    ...['/calls', '/media', '/expenses', '/events', '/locations'].map((path) => ({
+      path,
+      element: <ToolsPage key={path} />,
+    })),
   ];
   return useRoutes([
     { path: '/', element: <Navigate to={userId ? '/groups' : '/login'} replace /> },
@@ -127,14 +153,6 @@ function AppRoutes({ userId, admin }: { userId: string; admin: boolean }) {
 }
 
 function Shell() {
-  const location = useLocation();
-  const inCall = /^\/groups\/[^/]+\/calls\/[^/]+\/?$/.test(location.pathname);
-  const inGroupDetails =
-    /^\/groups\/[^/]+\/(overview|members|photos|album|expenses|events|location|settings)\/?$/.test(
-      location.pathname,
-    );
-  const inChat =
-    /^\/groups\/[^/]+\/?$/.test(location.pathname) && location.pathname !== '/groups/new';
   const tokens = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const [demoUser, setDemoUser] = useState<string | null>(DUMMY_USERS[0].id);
   const fakeGroups = useMemo(() => createFakeGroupApi(), []);
@@ -153,12 +171,35 @@ function Shell() {
   const identity = useMemo<IdentityApi>(
     () =>
       REAL
-        ? createHttpIdentityApi({
-            ...options,
-            baseUrl: IDENTITY,
-            onTokensChange: session.set,
-            getRefreshToken: () => session.getSnapshot().refreshToken,
-          })
+        ? (() => {
+            const http = createHttpIdentityApi({
+              ...options,
+              baseUrl: IDENTITY,
+              onTokensChange: session.set,
+              getRefreshToken: () => session.getSnapshot().refreshToken,
+            });
+            const stopSecureSession = async () => {
+              const uid = decodeJwtUser(session.getSnapshot().accessToken)?.id;
+              if (!uid) return;
+              await import('./features/secure/outbox.ts')
+                .then((m) => m.stopBackground(uid))
+                .catch(() => {});
+              await createSecureApi(options)
+                .revoke()
+                .catch(() => {});
+            };
+            return {
+              ...http,
+              async login(input: Parameters<IdentityApi['login']>[0]) {
+                await stopSecureSession();
+                return http.login(input);
+              },
+              async logout() {
+                await stopSecureSession();
+                return http.logout();
+              },
+            };
+          })()
         : {
             ...fakeIdentity,
             async login(input) {
@@ -225,6 +266,7 @@ function Shell() {
           }),
     [options, fakeGroups, expenses, events],
   );
+  const secure = useMemo(() => createSecureApi(options), [options]);
   const userId = REAL ? (decodeJwtUser(tokens.accessToken)?.id ?? '') : (demoUser ?? '');
   const admin = REAL
     ? decodeJwtUser(tokens.accessToken)?.role === 'ADMIN'
@@ -248,42 +290,27 @@ function Shell() {
               <ExpenseApiProvider value={expenses}>
                 <CallApiProvider value={calls}>
                   <ChatContext.Provider value={chat}>
-                    <div
-                      className={`kg-shell${inChat ? ' chat-shell' : ''}${inGroupDetails ? ' group-info-shell' : ''}`}
-                      key={userId || 'signed-out'}
-                    >
-                      <AppHeader signedIn={Boolean(userId)} admin={Boolean(admin)} />
-                      {!REAL && (
-                        <label className="kg-user-switch">
-                          Demo user
-                          <select
-                            value={demoUser ?? ''}
-                            onChange={(e) => {
-                              const id = e.target.value;
-                              fakeGroups.setCurrentUser(id);
-                              fakeIdentity.setCurrentUser(id);
-                              setDemoUser(id);
-                            }}
-                          >
-                            <option value="" disabled>
-                              Signed out
-                            </option>
-                            {DUMMY_USERS.map((u) => (
-                              <option value={u.id} key={u.id}>
-                                {u.name}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
+                    <SecureContext.Provider value={secure}>
+                      {userId ? (
+                        <WorkspaceProvider userId={userId} key={userId}>
+                          <Workspace admin={Boolean(admin)}>
+                            <IncomingCallBanner />
+                            <Suspense fallback={<LoadingState label="Loading page…" />}>
+                              <AppRoutes userId={userId} admin={Boolean(admin)} />
+                            </Suspense>
+                          </Workspace>
+                        </WorkspaceProvider>
+                      ) : (
+                        <div className="kg-shell ws-auth-shell">
+                          <AppHeader signedIn={false} admin={false} />
+                          <main className="kg-main">
+                            <Suspense fallback={<LoadingState label="Loading page…" />}>
+                              <AppRoutes userId={userId} admin={false} />
+                            </Suspense>
+                          </main>
+                        </div>
                       )}
-                      <main className="kg-main">
-                        {userId && <IncomingCallBanner />}
-                        <Suspense fallback={<p role="status">Loading page…</p>}>
-                          <AppRoutes userId={userId} admin={Boolean(admin)} />
-                        </Suspense>
-                      </main>
-                      {userId && !inCall && !inChat && !inGroupDetails && <MobileDock />}
-                    </div>
+                    </SecureContext.Provider>
                   </ChatContext.Provider>
                 </CallApiProvider>
               </ExpenseApiProvider>

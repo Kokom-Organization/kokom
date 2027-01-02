@@ -2,11 +2,11 @@
   max-width: 1000px;
 }
 .cr-start-card {
-  background: linear-gradient(130deg, #ede4fb, #f9e5f2) !important;
-  border: 1px solid #fff !important;
-  border-radius: 27px !important;
-  padding: 30px !important;
-  margin: 26px 0 !important;
+  background: var(--ws-panel);
+  border: 1px solid var(--ws-line);
+  border-radius: 10px;
+  padding: 20px;
+  margin: 20px 0;
 }
 .cr-start-icon {
   display: grid;
@@ -33,8 +33,8 @@
   color: #766086;
 }
 .cr-history-card {
-  border-radius: 27px !important;
-  padding: 28px !important;
+  border-radius: 10px;
+  padding: 20px;
 }
 .cr-history-card h2 {
   font-size: 19px;
@@ -612,4 +612,27 @@
     min-height: 210px;
     aspect-ratio: 4/3;
   }
+}
+.ws-call-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 8px 0 0;
+  font-size: 12px;
+}
+.ws-call-details > div {
+  min-width: 0;
+}
+.ws-call-details dt {
+  color: var(--ws-muted);
+  font-size: 11px;
+  margin-bottom: 2px;
+}
+.ws-call-details dd {
+  margin: 0;
+  color: var(--ws-text);
+  overflow-wrap: anywhere;
+}
+.ws-call-history .ws-overview-toolbar > .ws-search {
+  width: 100%;
 }

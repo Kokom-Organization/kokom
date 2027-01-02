@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from '#prisma';
 
 // Shared fixed UUIDs aligned with services/identity/prisma/seed.ts and services/group/prisma/seed.ts.
 const ALICE_ID = '00000000-0000-4000-8000-000000000001';

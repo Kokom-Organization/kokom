@@ -12,11 +12,11 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "node --env-file-if-exists=.env prisma/seed.ts",
-    "dev": "node --env-file-if-exists=.env --watch src/main.ts",
+    "dev": "prisma generate && node --env-file-if-exists=.env --watch src/main.ts",
     "start": "node --env-file-if-exists=.env src/main.ts",
     "build": "prisma generate && tsc --noEmit",
-    "typecheck": "tsc --noEmit",
-    "test": "node --test test/*.test.mjs",
+    "typecheck": "prisma generate && tsc --noEmit",
+    "test": "prisma generate && node --test test/*.test.mjs",
     "test:db": "node --test test/integration/*.test.mjs"
   },
   "dependencies": {
@@ -38,5 +38,8 @@
     "socket.io-client": "^4.8.4",
     "typescript": "5.6.3",
     "@kokom/testing": "workspace:*"
+  },
+  "imports": {
+    "#prisma": "./generated/client/index.js"
   }
 }

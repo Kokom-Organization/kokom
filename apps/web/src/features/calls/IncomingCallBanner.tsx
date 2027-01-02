@@ -6,14 +6,19 @@ import { useCallApi } from './context.tsx';
 import { Icon } from '../../ui/Icon.tsx';
 import { matchIncomingCall, RING_WINDOW_MS, type IncomingCall } from './incoming.ts';
 import { useCallRinger } from './useCallRinger.ts';
+import { useSecureApi } from '../secure/api.tsx';
+import { useChatSettings } from '../../workspace/chat-settings.ts';
 
 export function IncomingCallBanner() {
   const groups = useGroupApi(),
     calls = useCallApi(),
     location = useLocation(),
     navigate = useNavigate();
+  const secure = useSecureApi();
+  const privateRooms = useRef(new Set<string>());
   const userId = groups.getCurrentUser().id,
     key = `kokom.dismissed-calls.${userId}`;
+  const { settings } = useChatSettings(userId);
   const [dismissed, setDismissed] = useState<string[]>(() => {
     try {
       const saved = JSON.parse(sessionStorage.getItem(key) ?? '[]');
@@ -26,15 +31,26 @@ export function IncomingCallBanner() {
     [clock, setClock] = useState(Date.now());
   const names = useRef(new Map<string, string>()),
     dialog = useRef<HTMLDivElement>(null);
-  const inCall = /^\/groups\/[^/]+\/calls\/[^/]+/.test(location.pathname);
+  const inCall = /^\/(groups|private)\/[^/]+\/calls\/[^/]+/.test(location.pathname);
   const query = useQuery({
     queryKey: ['incoming-call-alerts', userId],
     staleTime: 0,
-    enabled: !inCall,
+    enabled: !inCall && settings.callAlerts,
     queryFn: async () => {
       const notifications = await groups.listNotifications(undefined, 50),
         now = Date.now();
-      const candidates = notifications.items.filter(
+      const notices = notifications.items.map((notification) => {
+        if (notification.title !== 'Incoming private call') return notification;
+        try {
+          const roomId = JSON.parse(notification.body).roomId;
+          if (!/^[a-f0-9-]{36}$/i.test(roomId)) return notification;
+          privateRooms.current.add(roomId);
+          return { ...notification, groupId: roomId, title: 'Incoming call' };
+        } catch {
+          return notification;
+        }
+      });
+      const candidates = notices.filter(
         (n) =>
           n.title === 'Incoming call' &&
           !n.readAt &&
@@ -47,7 +63,16 @@ export function IncomingCallBanner() {
         ids.map(async (id) => {
           try {
             const history = await calls.history(id);
-            if (!names.current.has(id)) names.current.set(id, (await groups.getGroup(id)).name);
+            if (!names.current.has(id))
+              names.current.set(
+                id,
+                privateRooms.current.has(id)
+                  ? (await secure.audience(id))
+                      .filter((p) => p.userId !== userId)
+                      .map((p) => p.name)
+                      .join(', ')
+                  : (await groups.getGroup(id)).name,
+              );
             for (const notification of candidates.filter((n) => n.groupId === id)) {
               const call = matchIncomingCall(notification, history.items, now, userId, []);
               if (call && !result.some((item) => item.call.id === call.id))
@@ -71,7 +96,7 @@ export function IncomingCallBanner() {
     return () => clearInterval(timer);
   }, []);
   const incoming =
-    inCall || query.isError
+    inCall || query.isError || !settings.callAlerts
       ? undefined
       : query.data?.find(
           (item) =>
@@ -103,23 +128,11 @@ export function IncomingCallBanner() {
   function answer(item: IncomingCall) {
     acknowledge(item);
     navigate(
-      `/groups/${item.call.groupId}/calls/${item.call.id}?video=${item.call.videoEnabled ? '1' : '0'}`,
+      `/${privateRooms.current.has(item.call.groupId) ? 'private' : 'groups'}/${item.call.groupId}/calls/${item.call.id}?video=${item.call.videoEnabled ? '1' : '0'}`,
       { state: { autoJoin: true } },
     );
   }
-  const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>(() =>
-    typeof Notification === 'undefined' ? 'unsupported' : Notification.permission,
-  );
-  async function enableAlerts() {
-    void ringer.enable();
-    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
-      try {
-        setPermission(await Notification.requestPermission());
-      } catch {
-        /* In-app alerts remain available. */
-      }
-    }
-  }
+  const permission = typeof Notification === 'undefined' ? 'unsupported' : Notification.permission;
   useEffect(() => {
     if (!incoming || permission !== 'granted' || document.visibilityState === 'visible') return;
     let notice: Notification | undefined;
@@ -151,15 +164,6 @@ export function IncomingCallBanner() {
   }, [incoming?.call.id]);
   return (
     <>
-      {!inCall && (!ringer.ready || permission === 'default') && (
-        <div className="ic-alert-settings">
-          <span>
-            <Icon name="bell" size={16} />
-            Don’t miss your group calls.
-          </span>
-          <button onClick={() => void enableAlerts()}>Enable call alerts</button>
-        </div>
-      )}
       {error && (
         <p className="ic-response-error" role="status">
           {error}

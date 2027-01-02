@@ -13,12 +13,15 @@
     "lint": "prettier --check src test e2e playwright.config.mjs vite.config.ts",
     "test": "node --import tsx --test test/*.test.mjs",
     "test:e2e": "playwright test",
+    "test:workspace": "playwright test --config playwright.workspace.config.mjs",
     "preview": "vite preview --port 5173"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.66.0",
+    "emoji-picker-react": "^5.8.1",
     "leaflet": "^1.9.4",
     "livekit-client": "2.26.3",
+    "openpgp": "6.3.3",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-leaflet": "^5.0.0",

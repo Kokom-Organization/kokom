@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from '#prisma';
 import { createExpense } from '../../src/data/create-expense.ts';
 
 test('createExpense saves calculated shares for all three modes', async () => {

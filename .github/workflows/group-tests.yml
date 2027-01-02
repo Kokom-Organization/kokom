@@ -97,6 +97,11 @@ jobs:
       - name: Run group unit, API, and gRPC tests
         working-directory: services/group
         run: npm test
+      - name: Test encrypted chat against PostgreSQL
+        working-directory: services/group
+        env:
+          SECURE_TEST_DATABASE_URL: postgresql://ci:ci@localhost:5432/ci?schema=group
+        run: node --import tsx --test test/secure-integration.test.mjs
       - name: Run group PostgreSQL & Valkey integration tests
         working-directory: services/group
         env:

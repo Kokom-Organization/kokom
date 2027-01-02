@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import type { PrismaClient, Prisma } from '@prisma/client';
+import type { PrismaClient, Prisma } from '#prisma';
 import { createHash } from 'node:crypto';
 import type { Access, Actor } from '../integrations/access.ts';
 import { createExpense } from '../data/create-expense.ts';

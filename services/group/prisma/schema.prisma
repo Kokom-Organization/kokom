@@ -1,5 +1,113 @@
 generator client {
   provider = "prisma-client-js"
+  output = "../generated/client"
+}
+
+model SecureIdentity {
+  userId       String   @id @map("user_id")
+  publicKey    String   @map("public_key")
+  protectedKey String   @map("protected_key")
+  fingerprint  String
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("secure_identities")
+}
+
+model SecureNativePush {
+  token     String   @id
+  userId    String   @map("user_id")
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@index([userId], map: "secure_native_push_owner")
+  @@map("secure_native_push")
+}
+
+model SecurePasskey {
+  userId     String   @map("user_id")
+  credential String
+  envelope   Json
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@id([userId, credential])
+  @@map("secure_passkeys")
+}
+
+model SecureDirect {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  a         String
+  b         String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([a, b])
+  @@index([b], map: "secure_direct_peer")
+  @@map("secure_directs")
+}
+
+model SecureMessage {
+  id         String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  roomId     String          @map("room_id") @db.Uuid
+  senderId   String          @map("sender_id")
+  senderName String          @map("sender_name")
+  clientId   String          @map("client_id") @db.Uuid
+  envelope   Json?
+  attachment Bytes?
+  digest     String
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt  DateTime?       @map("deleted_at") @db.Timestamptz(6)
+  receipts   SecureReceipt[]
+  hidden     SecureHidden[]
+
+  @@unique([roomId, senderId, clientId])
+  @@index([roomId, createdAt(sort: Desc), id(sort: Desc)], map: "secure_message_history")
+  @@map("secure_messages")
+}
+
+model SecureReceipt {
+  messageId   String        @map("message_id") @db.Uuid
+  userId      String        @map("user_id")
+  deliveredAt DateTime?     @map("delivered_at") @db.Timestamptz(6)
+  readAt      DateTime?     @map("read_at") @db.Timestamptz(6)
+  message     SecureMessage @relation(fields: [messageId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([messageId, userId])
+  @@map("secure_receipts")
+}
+
+model SecureHidden {
+  messageId String        @map("message_id") @db.Uuid
+  userId    String        @map("user_id")
+  message   SecureMessage @relation(fields: [messageId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([messageId, userId])
+  @@map("secure_hidden")
+}
+
+model SecureTicket {
+  digest        String    @id
+  userId        String    @map("user_id")
+  authorization String    @default("") @map("identity_authorization")
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  @@index([userId], map: "secure_tickets_owner")
+  @@map("secure_tickets")
+}
+
+model SecurePushKeys {
+  id   Boolean @id @default(true)
+  pair Json
+
+  @@map("secure_push_keys")
+}
+
+model SecurePushSubscription {
+  endpoint  String   @id
+  userId    String   @map("user_id")
+  keys      Json
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@index([userId], map: "secure_push_owner")
+  @@map("secure_push_subscriptions")
 }
 
 datasource db {
@@ -8,18 +116,18 @@ datasource db {
 }
 
 model Group {
-  id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name          String
-  ownerId       String         @map("owner_id")
-  disbandedAt   DateTime?      @map("disbanded_at") @db.Timestamptz(6)
-  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  memberships   Membership[]
-  invites       Invite[]
-  notifications Notification[]
-  photos        Photo[]
+  id               String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name             String
+  ownerId          String            @map("owner_id")
+  disbandedAt      DateTime?         @map("disbanded_at") @db.Timestamptz(6)
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  memberships      Membership[]
+  invites          Invite[]
+  notifications    Notification[]
+  photos           Photo[]
   financialMembers FinancialMember[]
-  chatMessages ChatMessage[]
+  chatMessages     ChatMessage[]
 
   @@map("groups")
 }
@@ -92,38 +200,54 @@ model Photo {
 
 model FinancialMember {
   groupId String @map("group_id") @db.Uuid
-  userId String @map("user_id")
-  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  userId  String @map("user_id")
+  group   Group  @relation(fields: [groupId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
   @@id([groupId, userId])
   @@map("financial_members")
 }
 
 model ExpenseNotificationReceipt {
-  eventId String @id @map("event_id") @db.Uuid
+  eventId     String   @id @map("event_id") @db.Uuid
   fingerprint String
-  notified Int
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  notified    Int
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
   @@map("expense_notification_receipts")
 }
 
 model ChatMessage {
-  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  groupId String @map("group_id") @db.Uuid
-  senderId String @map("sender_id")
-  senderName String @map("sender_name")
-  clientMessageId String @map("client_message_id") @db.Uuid
-  kind String
-  text String?
-  voiceData Bytes? @map("voice_data")
-  voiceMimeType String? @map("voice_mime_type")
-  voiceDurationMs Int? @map("voice_duration_ms")
-  voiceSizeBytes Int? @map("voice_size_bytes")
-  fingerprint String
-  sharedData Json? @map("shared_data")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  group Group @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  receipts        ChatMessageReceipt[]
+  id              String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  groupId         String               @map("group_id") @db.Uuid
+  senderId        String               @map("sender_id")
+  senderName      String               @map("sender_name")
+  clientMessageId String               @map("client_message_id") @db.Uuid
+  kind            String
+  text            String?
+  voiceData       Bytes?               @map("voice_data")
+  voiceMimeType   String?              @map("voice_mime_type")
+  voiceDurationMs Int?                 @map("voice_duration_ms")
+  voiceSizeBytes  Int?                 @map("voice_size_bytes")
+  fingerprint     String
+  sharedData      Json?                @map("shared_data")
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  group           Group                @relation(fields: [groupId], references: [id], onDelete: Restrict)
+
   @@unique([groupId, senderId, clientMessageId])
   @@index([groupId, createdAt(sort: Desc), id(sort: Desc)])
   @@index([groupId, kind, createdAt(sort: Desc), id(sort: Desc)])
   @@map("chat_messages")
+}
+
+model ChatMessageReceipt {
+  messageId   String      @map("message_id") @db.Uuid
+  userId      String      @map("user_id")
+  deliveredAt DateTime?   @map("delivered_at") @db.Timestamptz(3)
+  readAt      DateTime?   @map("read_at") @db.Timestamptz(3)
+  message     ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, userId])
+  @@index([userId, messageId])
+  @@map("chat_message_receipts")
 }

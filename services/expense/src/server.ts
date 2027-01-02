@@ -1,6 +1,6 @@
 import { validateConfig } from './config.ts';
 import { createOperations } from './operations.ts';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from '#prisma';
 import * as grpc from '@grpc/grpc-js';
 import { HealthImplementation } from 'grpc-health-check';
 import { readFileSync } from 'node:fs';

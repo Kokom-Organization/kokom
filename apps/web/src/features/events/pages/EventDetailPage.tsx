@@ -7,6 +7,7 @@ import { ConfirmAction } from '../../groups/components/ConfirmAction.tsx';
 import { CallGroupButton } from '../components/CallGroupButton.tsx';
 import { RsvpCards } from '../components/RsvpCards.tsx';
 import { useEventApi } from '../context.tsx';
+import { downloadCalendar } from '../calendar.ts';
 
 export function EventDetailPage() {
   const { id: eventId = '' } = useParams();
@@ -111,6 +112,13 @@ export function EventDetailPage() {
             <strong>{groupApi.getUserName(event.createdBy)}</strong>
           </p>
         </div>
+        <button
+          type="button"
+          className="kg-btn kg-btn-secondary"
+          onClick={() => downloadCalendar(event)}
+        >
+          Add to calendar
+        </button>
         {isCreator && !event.canceledAt && (
           <div className="kg-row">
             <button type="button" className="kg-btn kg-btn-secondary" onClick={openEdit}>

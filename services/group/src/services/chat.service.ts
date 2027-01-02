@@ -54,6 +54,20 @@ export function createChatService(deps: {
   ) => Promise<SharedItem>;
 }) {
   const streams = new Set<() => void>();
+  async function withReceipts(rows: ChatRecord[]) {
+    const counts = new Map(
+      (await deps.repo.receiptCounts(rows.map((row) => row.id))).map((row) => [row.messageId, row]),
+    );
+    return rows.map((row) => {
+      const receipt = counts.get(row.id);
+      return {
+        ...publicMessage(row),
+        recipients: receipt?.recipients ?? 0,
+        delivered: receipt?.delivered ?? 0,
+        seen: receipt?.seen ?? 0,
+      };
+    });
+  }
   async function authorize(groupId: string, userId: string, write = false) {
     const group = await deps.groups.findGroupById(groupId);
     if (!group) throw new AppError('NOT_FOUND', 'Group not found');
@@ -69,6 +83,19 @@ export function createChatService(deps: {
   }
   return {
     authorize,
+    async acknowledge(groupId: string, user: AuthenticatedUser, ids: string[], read: boolean) {
+      await authorize(groupId, user.id);
+      await deps.repo.acknowledge(groupId, user.id, [...new Set(ids)], read);
+    },
+    async previews(user: AuthenticatedUser, groupIds: string[]) {
+      const rows = await deps.repo.previews(user.id, groupIds);
+      return {
+        items: rows.map((row) => ({
+          groupId: row.groupId,
+          message: row.message ? publicMessage(row.message) : null,
+        })),
+      };
+    },
     async list(
       groupId: string,
       user: AuthenticatedUser,
@@ -79,7 +106,7 @@ export function createChatService(deps: {
       await authorize(groupId, user.id);
       const rows = await deps.repo.list(groupId, before, limit, kind);
       return {
-        items: rows.slice(0, limit).map(publicMessage),
+        items: await withReceipts(rows.slice(0, limit)),
         nextCursor: rows.length > limit ? rows[limit - 1].id : null,
       };
     },
@@ -104,7 +131,7 @@ export function createChatService(deps: {
           .update(JSON.stringify(['TEXT', text]))
           .digest('hex'),
       });
-      return { message: publicMessage(result.record), replay: result.replay };
+      return { message: (await withReceipts([result.record]))[0], replay: result.replay };
     },
     async voice(
       groupId: string,
@@ -154,7 +181,7 @@ export function createChatService(deps: {
         voiceSizeBytes: input.data.length,
         fingerprint,
       });
-      return { message: publicMessage(result.record), replay: result.replay };
+      return { message: (await withReceipts([result.record]))[0], replay: result.replay };
     },
     async shared(
       groupId: string,
@@ -194,7 +221,7 @@ export function createChatService(deps: {
           .update(JSON.stringify([input.kind, input.id]))
           .digest('hex'),
       });
-      return { message: publicMessage(result.record), replay: result.replay };
+      return { message: (await withReceipts([result.record]))[0], replay: result.replay };
     },
     async audio(id: string, user: AuthenticatedUser) {
       const row = await deps.repo.find(id);

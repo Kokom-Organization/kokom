@@ -1,4 +1,4 @@
-import type { PrismaClient, Prisma, Call } from '@prisma/client';
+import type { PrismaClient, Prisma, Call } from '#prisma';
 import { randomUUID } from 'node:crypto';
 import { AppError } from '@kokom/common';
 import type { Pagination } from '@kokom/common';

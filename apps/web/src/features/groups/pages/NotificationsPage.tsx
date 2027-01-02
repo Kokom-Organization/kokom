@@ -4,6 +4,16 @@ import { Link } from 'react-router-dom';
 import { useGroupApi } from '../context.tsx';
 import { ErrorBanner } from '../components/ErrorBanner.tsx';
 
+function privateRoom(notification: { title: string; body: string }) {
+  if (notification.title !== 'Incoming private call') return null;
+  try {
+    const id = JSON.parse(notification.body).roomId;
+    return typeof id === 'string' && /^[a-f0-9-]{36}$/i.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 export function NotificationsPage() {
   const api = useGroupApi();
   const queryClient = useQueryClient();
@@ -61,9 +71,25 @@ export function NotificationsPage() {
               >
                 <div>
                   <strong>{notification.title}</strong>
-                  <p>{notification.body}</p>
+                  <p>
+                    {privateRoom(notification)
+                      ? 'Someone in your circle is calling.'
+                      : notification.body}
+                  </p>
                   <div className="kg-muted kg-small">
                     {new Date(notification.createdAt).toLocaleString()}
+                    {privateRoom(notification) && (
+                      <>
+                        {' '}
+                        ·{' '}
+                        <Link
+                          className="kg-link"
+                          to={`/private/${privateRoom(notification)}/calls`}
+                        >
+                          Open private call
+                        </Link>
+                      </>
+                    )}
                     {notification.groupId && (
                       <>
                         {' '}

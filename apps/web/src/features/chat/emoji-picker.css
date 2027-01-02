@@ -1,0 +1,41 @@
+.ws-emoji-picker {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 12px;
+  width: min(360px, calc(100vw - 32px));
+  max-height: min(450px, calc(100dvh - 180px));
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--ws-line);
+  border-radius: 16px;
+  background: var(--ws-panel);
+  color: var(--ws-text);
+  box-shadow: 0 8px 30px #0003;
+  overflow: hidden;
+  z-index: 40;
+}
+.ws-emoji-picker > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--ws-line);
+}
+.ws-emoji-picker > header button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  background: transparent;
+  color: var(--ws-muted);
+  border: 0;
+  border-radius: 8px;
+}
+.ws-emoji-picker > header button:hover {
+  background: var(--ws-raised);
+}
+.ws-emoji-picker > aside {
+  flex: 1;
+  min-height: 0;
+}

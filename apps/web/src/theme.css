@@ -332,24 +332,6 @@ a {
 input[type='checkbox'] {
   accent-color: #9270d3;
 }
-.kg-page:not(.ko-home) > .kg-card-grid > .kg-card:nth-child(4n + 1) {
-  background: #f1eafb;
-  border-color: #f1eafb;
-}
-.kg-page:not(.ko-home) > .kg-card-grid > .kg-card:nth-child(4n + 2) {
-  background: #fbf2d9;
-  border-color: #fbf2d9;
-}
-.kg-page:not(.ko-home) > .kg-card-grid > .kg-card:nth-child(4n + 3) {
-  background: #e9f2f1;
-  border-color: #e9f2f1;
-}
-.km-page > .km-columns > .kg-card:first-child {
-  background: #f1eafa;
-}
-.km-page > .km-columns > .kg-card:nth-child(2) {
-  background: #e9f2f0;
-}
 .km-eyebrow {
   color: #82708f;
   letter-spacing: 0.14em;

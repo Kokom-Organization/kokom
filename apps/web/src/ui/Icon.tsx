@@ -1,4 +1,17 @@
 export type IconName =
+  | 'palette'
+  | 'shield'
+  | 'lock'
+  | 'reset'
+  | 'pin'
+  | 'sun'
+  | 'moon'
+  | 'star'
+  | 'archive'
+  | 'settings'
+  | 'close'
+  | 'smile'
+  | 'check'
   | 'attach'
   | 'camera'
   | 'back'
@@ -24,6 +37,21 @@ export type IconName =
   | 'videoOff'
   | 'speaker';
 const paths: Record<IconName, string> = {
+  palette:
+    'M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1-3.7 1.5 1.5 0 0 1 1-2.8h2a4 4 0 0 0 4-4C21 6.4 17 3 12 3zM7.5 9h.01M11 6.5h.01M15.5 7.5h.01M6.5 13h.01',
+  shield: 'M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6zM8 12l3 3 5-6',
+  lock: 'M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5zM12 14v3',
+  reset: 'M3 4v6h6M3 10a9 9 0 1 1 1 7',
+  pin: 'm16 3 5 5-3 1-4 4v4l-2 2-3-5-5-3 2-2h4l4-4zM9 15l-6 6',
+  sun: 'M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+  moon: 'M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13',
+  star: 'm12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z',
+  archive: 'M3 3h18v5H3zm2 5v13h14V8m-10 4h6',
+  settings:
+    'm9 3-.5 3-2.5 1-2.5-1.5-2 3.5L4 11v2l-2.5 2 2 3.5L6 17l2.5 1L9 21h6l.5-3 2.5-1 2.5 1.5 2-3.5-2.5-2v-2l2.5-2-2-3.5L18 7l-2.5-1L15 3zm7 9a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+  close: 'm6 6 12 12M6 18 18 6',
+  smile: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M8 9h.01M16 9h.01M8 14a4 4 0 0 0 8 0',
+  check: 'm5 12 4 4L19 6',
   attach: 'm21 11-8.5 8.5a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.8-2.8L15 6',
   camera: 'M3 6h4l2-3h6l2 3h4v15H3zm13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
   back: 'M19 12H5m6-6-6 6 6 6',

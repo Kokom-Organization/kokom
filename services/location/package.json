@@ -11,11 +11,11 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
-    "dev": "node --env-file-if-exists=.env --watch src/main.ts",
+    "dev": "prisma generate && node --env-file-if-exists=.env --watch src/main.ts",
     "start": "node --env-file-if-exists=.env src/main.ts",
     "build": "prisma generate && tsc --noEmit",
-    "typecheck": "tsc --noEmit",
-    "test": "node --test test/*.test.mjs"
+    "typecheck": "prisma generate && tsc --noEmit",
+    "test": "prisma generate && node --test test/*.test.mjs"
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.14.7",
@@ -38,5 +38,8 @@
     "prisma": "6.19.0",
     "socket.io-client": "^4.8.4",
     "typescript": "5.6.3"
+  },
+  "imports": {
+    "#prisma": "./generated/client/index.js"
   }
 }

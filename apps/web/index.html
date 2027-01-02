@@ -1,9 +1,24 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-appearance="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Kokom — Group Service (M2-GRP-01 Preview)</title>
+    <meta name="theme-color" content="#f0eff6" />
+    <script>
+      try {
+        const theme = localStorage.getItem('kokom.appearance') === 'dark' ? 'dark' : 'light';
+        document.documentElement.dataset.appearance = theme;
+        document.querySelector('meta[name="theme-color"]').content =
+          theme === 'light' ? '#f0eff6' : '#16181c';
+      } catch {}
+    </script>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="/kokom-icon.svg" />
+    <meta
+      name="description"
+      content="Your circle, all together. Group conversations, calls, shared expenses, plans and moments with Kokom."
+    />
+    <title>Kokom — Your circle, all together</title>
   </head>
   <body>
     <div id="root"></div>

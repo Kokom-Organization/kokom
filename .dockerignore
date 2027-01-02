@@ -12,3 +12,4 @@
 .local/
 **/test-results
 **/playwright-report
+services/*/generated

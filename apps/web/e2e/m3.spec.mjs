@@ -142,8 +142,9 @@ test('real expense lifecycle, three split modes, history, reload, payment retry 
   await expect(page.getByRole('heading', { name: 'Taxi', exact: true })).toHaveCount(0);
   await page.goto('/admin/users');
   await expect(page.getByRole('heading', { name: 'Administrator access required' })).toBeVisible();
-  await page.goto('/profile');
+  await page.goto('/settings?tab=account');
   await page.getByRole('button', { name: /Log out/i }).click();
+  await expect(page).toHaveURL(/\/login$/);
   await page.goto(path);
   await expect(page.getByRole('heading', { name: 'Log In' })).toBeVisible();
 });

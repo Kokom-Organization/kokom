@@ -14,7 +14,33 @@ function harness() {
     photos = new Map(),
     members = new Set(['alice', 'bob']);
   const group = { id: groupId, disbandedAt: null };
+  const receipts = new Map();
   const repo = {
+    async receiptCounts(ids) {
+      return ids.map((messageId) => {
+        const rows = [...(receipts.get(messageId)?.values() ?? [])];
+        return {
+          messageId,
+          recipients: rows.length,
+          delivered: rows.filter((r) => r.delivered).length,
+          seen: rows.filter((r) => r.read).length,
+        };
+      });
+    },
+    async acknowledge(id, userId, ids, read) {
+      for (const record of records.filter((r) => r.groupId === id && ids.includes(r.id))) {
+        const receipt = receipts.get(record.id)?.get(userId);
+        if (receipt) {
+          receipt.delivered = true;
+          if (read) receipt.read = true;
+        }
+      }
+    },
+    async previews(userId, ids) {
+      return ids
+        .filter((id) => id === groupId && members.has(userId))
+        .map((id) => ({ groupId: id, message: records.at(-1) ?? null }));
+    },
     async list(id, before, limit, kind) {
       const all = records
         .filter((row) => row.groupId === id && (!kind || row.kind === kind))
@@ -54,6 +80,14 @@ function harness() {
         ...input,
       };
       records.push(record);
+      receipts.set(
+        record.id,
+        new Map(
+          [...members]
+            .filter((id) => id !== input.senderId)
+            .map((id) => [id, { delivered: false, read: false }]),
+        ),
+      );
       return { record, replay: false };
     },
   };
@@ -108,6 +142,87 @@ function harness() {
   app.use(createErrorHandler(createLogger('chat-test', 'silent')));
   return { api: supertest(app), groupId, group, records, members, photos, chat };
 }
+
+test('receipt routes validate requests and only acknowledge the authenticated member', async () => {
+  const h = harness();
+  const path = `/api/groups/${h.groupId}/messages`;
+  const sent = await h.api
+    .post(path)
+    .set('Authorization', 'Bearer alice')
+    .send({ clientMessageId: randomUUID(), text: 'Receipt test' })
+    .expect(201);
+  const body = { ids: [sent.body.id], state: 'read' };
+  await h.api
+    .post(path + '/receipts')
+    .send(body)
+    .expect(401);
+  await h.api
+    .post(path + '/receipts')
+    .set('Authorization', 'Bearer outsider')
+    .send(body)
+    .expect(403);
+  await h.api
+    .post(path + '/receipts')
+    .set('Authorization', 'Bearer bob')
+    .send({ ...body, userId: 'alice' })
+    .expect(400);
+  await h.api
+    .post(path + '/receipts')
+    .set('Authorization', 'Bearer bob')
+    .send({ ids: [], state: 'read' })
+    .expect(400);
+  await h.api
+    .post(path + '/receipts')
+    .set('Authorization', 'Bearer bob')
+    .send(body)
+    .expect(204);
+  const history = await h.api.get(path).set('Authorization', 'Bearer alice').expect(200);
+  assert.deepEqual(
+    [history.body.items[0].recipients, history.body.items[0].delivered, history.body.items[0].seen],
+    [1, 1, 1],
+  );
+  h.members.delete('bob');
+  await h.api
+    .post(path + '/receipts')
+    .set('Authorization', 'Bearer bob')
+    .send(body)
+    .expect(403);
+});
+
+test('preview batches authenticate, validate bounds and never expose other groups or binary voice data', async () => {
+  const h = harness();
+  const path = '/api/groups/chat/previews';
+  const body = { groupIds: [h.groupId, randomUUID(), h.groupId] };
+  await h.api.post(path).send(body).expect(401);
+  await h.api
+    .post(path)
+    .set('Authorization', 'Bearer alice')
+    .send({ groupIds: Array(101).fill(h.groupId) })
+    .expect(400);
+  await h.api
+    .post(path)
+    .set('Authorization', 'Bearer alice')
+    .send({ groupIds: ['invalid'] })
+    .expect(400);
+  const empty = await h.api.post(path).set('Authorization', 'Bearer alice').send(body).expect(200);
+  assert.deepEqual(empty.body.items, [{ groupId: h.groupId, message: null }]);
+  await h.api
+    .post(`/api/groups/${h.groupId}/messages`)
+    .set('Authorization', 'Bearer bob')
+    .send({ clientMessageId: randomUUID(), text: 'Latest conversation' })
+    .expect(201);
+  const latest = await h.api.post(path).set('Authorization', 'Bearer alice').send(body).expect(200);
+  assert.equal(latest.body.items[0].message.text, 'Latest conversation');
+  assert.equal(latest.body.items[0].message.fingerprint, undefined);
+  assert.equal(latest.body.items[0].message.voiceData, undefined);
+  h.members.delete('alice');
+  const removed = await h.api
+    .post(path)
+    .set('Authorization', 'Bearer alice')
+    .send(body)
+    .expect(200);
+  assert.deepEqual(removed.body.items, []);
+});
 test('chat authenticates members, persists plain text, pages history and deduplicates retries', async () => {
   const h = harness(),
     path = `/api/groups/${h.groupId}/messages`;

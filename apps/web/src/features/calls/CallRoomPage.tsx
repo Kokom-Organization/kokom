@@ -6,6 +6,7 @@ import { useCallApi } from './context.tsx';
 import { useGroupApi } from '../groups/context.tsx';
 import { Icon } from '../../ui/Icon.tsx';
 import { callErrorMessage, callServerProblem } from './connection.ts';
+import { useSecureApi } from '../secure/api.tsx';
 
 type Attachable = NonNullable<ReturnType<Participant['getTrackPublication']>>['track'];
 function MediaTrack({ track, muted = false }: { track: Attachable; muted?: boolean }) {
@@ -65,14 +66,25 @@ export function CallRoomPage() {
     [search] = useSearchParams();
   const api = useCallApi(),
     groups = useGroupApi();
+  const secure = useSecureApi();
+  const direct = location.pathname.startsWith('/private/');
+  const callBase = `${direct ? '/private' : '/groups'}/${groupId}`;
   const group = useQuery({
     queryKey: ['group', groupId, groups.getCurrentUser().id],
-    queryFn: () => groups.getGroup(groupId),
+    queryFn: async () =>
+      direct
+        ? {
+            name: (await secure.audience(groupId))
+              .filter((p) => p.userId !== groups.getCurrentUser().id)
+              .map((p) => p.name)
+              .join(', '),
+          }
+        : groups.getGroup(groupId),
   });
   useQuery({
     queryKey: ['members', groupId, groups.getCurrentUser().id],
     queryFn: () => groups.listMembers(groupId, undefined, 100),
-    enabled: Boolean(groupId),
+    enabled: Boolean(groupId) && !direct,
   });
   const roomRef = useRef<Room | null>(null),
     mounted = useRef(true),
@@ -225,7 +237,7 @@ export function CallRoomPage() {
   return (
     <section className="cr-room" data-revision={revision}>
       <header className="cr-header">
-        <Link to={`/groups/${groupId}/calls`} className="cr-back" aria-label="Back to call history">
+        <Link to={`${callBase}/calls`} className="cr-back" aria-label="Back to call history">
           ←
         </Link>
         <div>
@@ -286,7 +298,7 @@ export function CallRoomPage() {
                 </>
               )}
               {ended && (
-                <Link className="cr-join" to={`/groups/${groupId}`}>
+                <Link className="cr-join" to={direct ? `/secure/${groupId}` : `/groups/${groupId}`}>
                   Back to group
                 </Link>
               )}

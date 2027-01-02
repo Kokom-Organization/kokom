@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Icon } from '../../ui/Icon.tsx';
 
 function RecordingWaveform({ stream }: { stream: MediaStream }) {
   const [levels, setLevels] = useState<number[]>(Array(24).fill(0));
@@ -147,15 +148,17 @@ export function VoiceRecorder({
     }
   }
   return (
-    <div className="chat-recorder">
+    <div className={`chat-recorder${status !== 'idle' ? ' is-active' : ''}`}>
       {status === 'idle' ? (
         <button
           type="button"
           disabled={disabled}
           onClick={() => void start()}
           aria-label="Record voice message"
+          title="Record voice note"
+          className="chat-record-trigger"
         >
-          🎙 <span>Voice note</span>
+          <Icon name="mic" size={21} />
         </button>
       ) : status === 'starting' ? (
         <span role="status">Opening microphone…</span>

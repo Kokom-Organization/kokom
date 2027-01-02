@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from '#prisma';
 import { createClient } from 'redis';
 import { CACHE_KEYS, CHANNELS, createValkeyCache } from '../../src/cache/valkey.ts';
 import { createPrismaIdentityRepository } from '../../src/repositories/identity.repo.ts';

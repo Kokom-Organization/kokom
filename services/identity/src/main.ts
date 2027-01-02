@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from '#prisma';
 import type { Server } from 'node:http';
 import pino from 'pino';
 import { createApp } from './app.ts';

@@ -7,12 +7,12 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "tsx watch --env-file-if-exists=.env src/main.ts",
+    "dev": "prisma generate && tsx watch --env-file-if-exists=.env src/main.ts",
     "start": "tsx --env-file-if-exists=.env src/main.ts",
     "build": "prisma generate && tsc --noEmit",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "prisma generate && tsc --noEmit",
     "lint": "prettier --check src test prisma",
-    "test": "node --import tsx --test test/*.test.mjs",
+    "test": "prisma generate && node --import tsx --test test/*.test.mjs",
     "test:db": "node --import tsx --test test/integration/*.test.mjs",
     "db:validate": "prisma validate",
     "db:generate": "prisma generate",
@@ -33,24 +33,31 @@
     "express": "5",
     "express-rate-limit": "^7.5.0",
     "file-type": "^22.4.0",
+    "firebase-admin": "13.6.0",
     "helmet": "^8.1.0",
     "ioredis": "^5.6.0",
     "nodemailer": "^6.10.0",
+    "openpgp": "6.3.3",
     "pino": "^9.6.0",
     "pino-http": "^10.4.0",
     "sharp": "^0.35.6",
+    "web-push": "3.6.7",
     "zod": "^3.24.2"
   },
   "devDependencies": {
+    "@kokom/testing": "workspace:*",
     "@types/cors": "^2.8.17",
     "@types/express": "5",
     "@types/node": "22",
     "@types/nodemailer": "^6.4.17",
     "@types/supertest": "^6.0.2",
+    "@types/web-push": "3.6.4",
     "prisma": "6.19.0",
     "supertest": "^7.0.0",
     "tsx": "^4.19.2",
-    "typescript": "5.6.3",
-    "@kokom/testing": "workspace:*"
+    "typescript": "5.6.3"
+  },
+  "imports": {
+    "#prisma": "./generated/client/index.js"
   }
 }

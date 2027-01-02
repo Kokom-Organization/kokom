@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createExpenseServiceVerifier } from '@kokom/auth-verify';
 import { createAuthVerifier } from '@kokom/auth-verify';
 import { createRulesClient } from '@kokom/rules';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from '#prisma';
 import type { Server } from 'node:http';
 import { loadConfig, resolveStorageConfig } from './config.ts';
 import { createLogger } from './adapters/common.ts';
@@ -21,6 +21,8 @@ import { createPhotoService } from './services/photo.service.ts';
 import { createChatRepository } from './repositories/chat.repo.ts';
 import { createChatService } from './services/chat.service.ts';
 import { createSharedItemResolver } from './clients/shared-items.client.ts';
+import { createSecureService } from './services/secure.service.ts';
+import { createPushService } from './services/push.service.ts';
 import {
   createPhotoThumbnailSystem,
   type PhotoThumbnailDispatcher,
@@ -107,12 +109,28 @@ async function bootstrap() {
         async close() {},
       };
 
-  const groupService = createGroupService({ groupRepo, cache: valkey, rules, identityClient });
+  const directMembers = async (id: string) => {
+    const rows = await prisma.$queryRawUnsafe<Array<{ a: string; b: string }>>(
+      'SELECT a,b FROM secure_directs WHERE id=$1::uuid',
+      id,
+    );
+    return rows[0] ? [rows[0].a, rows[0].b] : [];
+  };
+  const groupService = createGroupService({
+    groupRepo,
+    cache: valkey,
+    rules,
+    identityClient,
+    directMembers,
+  });
+  const pushService = createPushService(prisma, process.env.VAPID_SUBJECT);
   const notificationService = createNotificationService({
     notificationRepo,
     groupRepo,
     identityClient,
     mailer,
+    push: pushService.notify,
+    directMembers,
   });
   const inviteService = createInviteService({
     groupRepo,
@@ -151,6 +169,12 @@ async function bootstrap() {
     notificationService,
     photoService,
     chatService,
+    secureService: createSecureService({
+      db: prisma,
+      identity: identityClient,
+      notify: pushService.notify,
+    }),
+    pushService,
   });
 
   const httpServer = await new Promise<Server>((resolve, reject) => {

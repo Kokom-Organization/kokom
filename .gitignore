@@ -170,3 +170,4 @@ agent.md
 .local/
 playwright-report/
 test-results/
+services/*/generated/

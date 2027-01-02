@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '#prisma';
 import type { LocationShareEntity, PageResult, PinEntity } from '../types.ts';
 
 export interface LocationRepository {

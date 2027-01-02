@@ -1,6 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useGroupApi } from '../groups/context.tsx';
 import { ErrorBanner } from '../groups/components/ErrorBanner.tsx';
 import { useChatApi } from './api.tsx';
@@ -12,7 +11,9 @@ export function MediaHistoryPage() {
   const groups = useGroupApi();
   const user = groups.getCurrentUser();
   const api = useChatApi();
-  const [kind, setKind] = useState<'PHOTO' | 'VOICE'>('PHOTO');
+  const [params, setParams] = useSearchParams();
+  const kind = params.get('kind') === 'VOICE' ? 'VOICE' : 'PHOTO';
+  const setKind = (value: 'PHOTO' | 'VOICE') => setParams(value === 'VOICE' ? { kind: value } : {});
   const history = useInfiniteQuery({
     queryKey: ['shared-history', id, kind, user.id],
     initialPageParam: undefined as string | undefined,
@@ -33,6 +34,12 @@ export function MediaHistoryPage() {
         </Link>
       </div>
       <div className="chat-media-tabs" aria-label="Media type">
+        <Link className="kg-btn kg-btn-secondary" to={`/groups/${id}/secure?files=videos`}>
+          Encrypted videos
+        </Link>
+        <Link className="kg-btn kg-btn-secondary" to={`/groups/${id}/secure?files=documents`}>
+          Encrypted documents
+        </Link>
         {(['PHOTO', 'VOICE'] as const).map((value) => (
           <button
             key={value}

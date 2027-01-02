@@ -1,0 +1,20 @@
+name: Service database clients
+on:
+  push:
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prisma-clients:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npx --yes pnpm@9.15.0 install --frozen-lockfile
+      - run: npx --yes pnpm@9.15.0 test:prisma-clients

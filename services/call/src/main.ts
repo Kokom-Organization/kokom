@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from '#prisma';
 import { createAuthVerifier } from '@kokom/auth-verify';
 import { createRulesClient } from '@kokom/rules';
 import { createLogger } from '@kokom/common';

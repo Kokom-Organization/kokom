@@ -13,6 +13,26 @@ export function createChatRoutes(chat: ChatService, auth: AuthVerifier) {
   const router = Router(),
     liveCounts = new Map<string, number>();
   const authenticated = auth.requireAuth();
+  router.post('/api/groups/:id/messages/receipts', authenticated, async (request, response) => {
+    const input = z
+      .object({ ids: z.array(uuid).min(1).max(100), state: z.enum(['delivered', 'read']) })
+      .strict()
+      .parse(request.body);
+    await chat.acknowledge(
+      uuid.parse(request.params.id),
+      request.user!,
+      input.ids,
+      input.state === 'read',
+    );
+    response.status(204).end();
+  });
+  router.post('/api/groups/chat/previews', authenticated, async (request, response) => {
+    const input = z
+      .object({ groupIds: z.array(uuid).max(100) })
+      .strict()
+      .parse(request.body);
+    response.json(await chat.previews(request.user!, [...new Set(input.groupIds)]));
+  });
   router.get('/api/groups/:id/messages', authenticated, async (request, response) => {
     const groupId = uuid.parse(request.params.id);
     const query = z

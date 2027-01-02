@@ -1,0 +1,11 @@
+{
+  "name": "Kokom",
+  "short_name": "Kokom",
+  "description": "Your circle, all together.",
+  "start_url": "/groups",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f0eff6",
+  "theme_color": "#f0eff6",
+  "icons": [{ "src": "/kokom-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

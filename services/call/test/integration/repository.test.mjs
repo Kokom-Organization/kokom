@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from '#prisma';
 import { createCallRepository } from '../../src/repositories/call.repo.ts';
 import { createLiveKit } from '../../src/clients/livekit.ts';
 test('PostgreSQL serializes room creation and admissions; attendance survives duplicate and reordered webhooks', async (t) => {

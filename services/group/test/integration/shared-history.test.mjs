@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from '#prisma';
 import { createChatRepository } from '../../src/repositories/chat.repo.ts';
 import { createGroupRepository } from '../../src/repositories/group.repo.ts';
 

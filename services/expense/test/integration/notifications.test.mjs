@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from '#prisma';
 import { randomUUID } from 'node:crypto';
 import { notificationWorker } from '../../src/integrations/notifications.ts';
 

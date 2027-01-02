@@ -1,7 +1,7 @@
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react()],
   build: {
     rollupOptions: {
@@ -16,5 +16,14 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    proxy: {
+      '/api': {
+        target: loadEnv(mode, process.cwd(), 'VITE_').VITE_GATEWAY_URL || 'http://localhost:8080',
+      },
+      '/ws': {
+        target: loadEnv(mode, process.cwd(), 'VITE_').VITE_GATEWAY_URL || 'http://localhost:8080',
+        ws: true,
+      },
+    },
   },
-});
+}));

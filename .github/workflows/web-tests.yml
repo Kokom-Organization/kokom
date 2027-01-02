@@ -20,6 +20,8 @@ jobs:
       - run: npx prettier --check apps/web/src apps/web/test apps/web/e2e apps/web/playwright.config.mjs
       - run: npx --yes pnpm@9.15.0 --filter @kokom/web test
       - run: npx --yes pnpm@9.15.0 --filter @kokom/web build
+      - run: npx --yes pnpm@9.15.0 --filter @kokom/web exec playwright install --with-deps chromium
+      - run: npx --yes pnpm@9.15.0 --filter @kokom/web test:workspace
   m3-shared:
     runs-on: ubuntu-latest
     timeout-minutes: 10

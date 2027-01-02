@@ -6,6 +6,7 @@ import { ErrorBanner } from '../../groups/components/ErrorBanner.tsx';
 import type { EventItem } from '../types.ts';
 import { loadRsvpSummary } from '../rsvp-summary.ts';
 import { useEventApi } from '../context.tsx';
+import { Filters, SearchField } from '../../../workspace/components.tsx';
 
 export function EventListPage({ embedded = false }: { embedded?: boolean }) {
   const { id: groupId = '' } = useParams();
@@ -13,6 +14,7 @@ export function EventListPage({ embedded = false }: { embedded?: boolean }) {
   const eventApi = useEventApi();
   const user = groupApi.getCurrentUser();
   const [filter, setFilter] = useState<'ALL' | 'UPCOMING' | 'PAST' | 'CANCELED'>('UPCOMING');
+  const [search, setSearch] = useState('');
 
   const groupQuery = useQuery({
     queryKey: ['group', groupId, user.id],
@@ -31,6 +33,9 @@ export function EventListPage({ embedded = false }: { embedded?: boolean }) {
 
   const allEvents = eventsQuery.data?.pages.flatMap((page) => page.items) ?? [];
   const filtered = allEvents
+    .filter((event) =>
+      `${event.title} ${event.place ?? ''}`.toLowerCase().includes(search.trim().toLowerCase()),
+    )
     .filter((event) => {
       if (filter === 'UPCOMING')
         return !event.canceledAt && new Date(event.startsAt).getTime() >= Date.now();
@@ -63,17 +68,24 @@ export function EventListPage({ embedded = false }: { embedded?: boolean }) {
         </div>
       </div>
 
-      <div className="kg-row kg-mt-sm">
-        {(['UPCOMING', 'ALL', 'PAST', 'CANCELED'] as const).map((tab) => (
-          <button
-            key={tab}
-            type="button"
-            className={`kg-btn ${filter === tab ? 'kg-btn-primary' : 'kg-btn-secondary'}`}
-            onClick={() => setFilter(tab)}
-          >
-            {tab === 'ALL' ? 'All events' : tab.charAt(0) + tab.slice(1).toLowerCase()}
-          </button>
-        ))}
+      <div className="ws-overview-toolbar kg-mt">
+        <SearchField
+          label="Search group events"
+          value={search}
+          onChange={setSearch}
+          placeholder="Search events"
+        />
+        <Filters
+          label="Event filters"
+          value={filter}
+          onChange={setFilter}
+          options={[
+            ['UPCOMING', 'Upcoming'],
+            ['ALL', 'All events'],
+            ['PAST', 'Past'],
+            ['CANCELED', 'Canceled'],
+          ]}
+        />
       </div>
 
       <ErrorBanner error={groupQuery.error ?? eventsQuery.error} />
@@ -91,30 +103,38 @@ export function EventListPage({ embedded = false }: { embedded?: boolean }) {
           </Link>
         </div>
       ) : (
-        <div className="kg-card-grid">
+        <div className="ws-event-list">
           {filtered.map((event) => {
             return (
-              <article key={event.id} className="kg-card">
-                <div className="kg-row-between">
-                  <h2>
-                    <Link to={`/events/${event.id}`} className="kg-link">
-                      {event.title}
+              <article key={event.id} className="ws-event-row">
+                <time className="ws-date-tile" dateTime={event.startsAt}>
+                  <span>
+                    {new Date(event.startsAt).toLocaleDateString(undefined, { month: 'short' })}
+                  </span>
+                  <strong>{new Date(event.startsAt).getDate()}</strong>
+                </time>
+                <div className="ws-event-copy">
+                  <div className="kg-row-between">
+                    <h2>
+                      <Link to={`/events/${event.id}`} className="kg-link">
+                        {event.title}
+                      </Link>
+                    </h2>
+                    {event.canceledAt ? (
+                      <span className="kg-badge kg-badge-danger">Canceled</span>
+                    ) : null}
+                  </div>
+                  <p className="kg-muted kg-small">
+                    {new Date(event.startsAt).toLocaleString()}
+                    {event.place ? ` • ${event.place}` : ''}
+                  </p>
+                  {event.description && <p className="ke-desc">{event.description}</p>}
+                  <div className="kg-row-between kg-mt-sm">
+                    <EventAttendance event={event} />
+                    <Link to={`/events/${event.id}`} className="kg-btn kg-btn-secondary">
+                      Open
                     </Link>
-                  </h2>
-                  {event.canceledAt ? (
-                    <span className="kg-badge kg-badge-danger">Canceled</span>
-                  ) : null}
-                </div>
-                <p className="kg-muted kg-small">
-                  {new Date(event.startsAt).toLocaleString()}
-                  {event.place ? ` • ${event.place}` : ''}
-                </p>
-                {event.description && <p className="ke-desc">{event.description}</p>}
-                <div className="kg-row-between kg-mt-sm">
-                  <EventAttendance event={event} />
-                  <Link to={`/events/${event.id}`} className="kg-btn kg-btn-secondary">
-                    Open
-                  </Link>
+                  </div>
                 </div>
               </article>
             );

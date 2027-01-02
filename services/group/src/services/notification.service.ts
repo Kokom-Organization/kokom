@@ -11,6 +11,8 @@ export type NotificationServiceDependencies = {
   identityClient: Pick<IdentityClient, 'getUsers'>;
   mailer: Mailer;
   now?: () => Date;
+  push?: (users: string[], url: string) => Promise<void>;
+  directMembers?: (id: string) => Promise<string[]>;
 };
 
 export function createNotificationService(deps: NotificationServiceDependencies) {
@@ -57,6 +59,22 @@ export function createNotificationService(deps: NotificationServiceDependencies)
     }): Promise<{ notified: number }> {
       const group = await deps.groupRepo.findGroupById(input.groupId);
       if (!group) {
+        const ids = await deps.directMembers?.(input.groupId);
+        if (ids?.includes(input.actor.id) && input.title === 'Incoming call') {
+          const recipients = ids.filter(
+            (id) => id !== input.actor.id && !input.excludeUserIds?.includes(id),
+          );
+          const notified = await deps.notificationRepo.createMany(
+            recipients.map((userId) => ({
+              userId,
+              groupId: null,
+              title: 'Incoming private call',
+              body: JSON.stringify({ roomId: input.groupId }),
+            })),
+          );
+          void deps.push?.(recipients, `/secure/${input.groupId}`).catch(() => {});
+          return { notified };
+        }
         throw new AppError('NOT_FOUND', 'Group not found');
       }
       const members = await deps.groupRepo.listAllMembers(input.groupId);
@@ -82,6 +100,7 @@ export function createNotificationService(deps: NotificationServiceDependencies)
           body: input.body,
         })),
       );
+      void deps.push?.(recipients, '/notifications').catch(() => {});
 
       // Best-effort email delivery via Identity GetUsers + Mailer (never fails the RPC/request).
       try {

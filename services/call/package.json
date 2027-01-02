@@ -7,12 +7,12 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "node --env-file-if-exists=.env --watch src/main.ts",
+    "dev": "prisma generate && node --env-file-if-exists=.env --watch src/main.ts",
     "start": "node --env-file-if-exists=.env src/main.ts",
     "build": "prisma generate && tsc --noEmit",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "prisma generate && tsc --noEmit",
     "lint": "prettier --check src test",
-    "test": "node --test test/*.test.mjs",
+    "test": "prisma generate && node --test test/*.test.mjs",
     "test:db": "node --test --test-concurrency=1 test/integration/*.test.mjs",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
@@ -40,5 +40,8 @@
     "typescript": "5.6.3",
     "jose": "^6.3.1",
     "@kokom/testing": "workspace:*"
+  },
+  "imports": {
+    "#prisma": "./generated/client/index.js"
   }
 }

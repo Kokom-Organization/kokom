@@ -17,8 +17,10 @@ try {
 process.env.SMOKE_GATEWAY_URL ??= `http://127.0.0.1:${process.env.GATEWAY_PORT ?? settings.GATEWAY_PORT ?? '8080'}`;
 export default defineConfig({
   testDir: './e2e',
+  testIgnore: ['workspace.spec.mjs', 'redesign.spec.mjs'],
   timeout: 90000,
   workers: 1,
+  outputDir: 'test-results/live',
   retries: 0,
   reporter: 'list',
   use: {

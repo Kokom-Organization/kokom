@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '#prisma';
 import type { PaginationInput } from '../adapters/common.ts';
 
 export type RsvpStatus = 'YES' | 'NO' | 'MAYBE';

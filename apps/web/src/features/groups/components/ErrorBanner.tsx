@@ -6,8 +6,10 @@ export function ErrorBanner({ error, onDismiss }: { error: unknown; onDismiss?: 
     return (
       <div className="kg-alert kg-alert-error" role="alert">
         <div>
-          <strong>{error.code}</strong>: {error.message}
-          <div className="kg-muted kg-small">requestId: {error.requestId}</div>
+          {error.message}
+          <details className="kg-muted kg-small">
+            <summary>Details for support</summary>Reference: {error.requestId} · {error.code}
+          </details>
         </div>
         {onDismiss && (
           <button type="button" className="kg-btn kg-btn-ghost" onClick={onDismiss}>

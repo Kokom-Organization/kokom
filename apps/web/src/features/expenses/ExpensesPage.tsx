@@ -99,7 +99,7 @@ export function ExpensesPage({ embedded = false }: { embedded?: boolean }) {
     }
   }
   return (
-    <section className="kg-page km-page">
+    <section className="kg-page km-page ws-expense-page">
       {!embedded && <Link to={`/groups/${id}`}>← Group dashboard</Link>}
       <div className="kg-row-between">
         <div>

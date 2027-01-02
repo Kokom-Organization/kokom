@@ -12,9 +12,16 @@ export type Message = {
   shared?: SharedItem | null;
   text: string | null;
   createdAt: string;
+  recipients?: number;
+  delivered?: number;
+  seen?: number;
   voice: { mimeType: string; durationMs: number; sizeBytes: number } | null;
 };
 export type MessagePage = { items: Message[]; nextCursor: string | null };
+export type ConversationPreview = Pick<
+  Message,
+  'id' | 'groupId' | 'senderId' | 'senderName' | 'text' | 'createdAt'
+> & { type: MessageKind | 'ENCRYPTED' };
 export type SharedKind = 'PHOTO' | 'EXPENSE' | 'EVENT' | 'LOCATION';
 export type MessageKind = 'TEXT' | 'VOICE' | SharedKind;
 export type SharedItem = {
@@ -41,6 +48,10 @@ export function messageId() {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 export interface ChatApi {
+  acknowledge(groupId: string, ids: string[], state: 'delivered' | 'read'): Promise<void>;
+  previews(
+    groupIds: string[],
+  ): Promise<{ items: Array<{ groupId: string; message: ConversationPreview | null }> }>;
   list(groupId: string, before?: string, kind?: MessageKind): Promise<MessagePage>;
   send(groupId: string, draft: Draft): Promise<Message>;
   audio(id: string): Promise<Blob>;
@@ -75,6 +86,9 @@ export function createHttpChatApi(options: HttpClientOptions): ChatApi {
     return response;
   }
   return {
+    acknowledge: (id, ids, state) =>
+      requestJson<void>(options, 'POST', `/api/groups/${id}/messages/receipts`, { ids, state }),
+    previews: (groupIds) => requestJson(options, 'POST', '/api/groups/chat/previews', { groupIds }),
     list: (id, before, kind) =>
       requestJson(
         options,
@@ -141,6 +155,7 @@ export function createFakeChatApi(
   const messages: Message[] = [],
     audio = new Map<string, Blob>(),
     listeners = new Set<() => void>();
+  const receipts = new Map<string, Map<string, { delivered: boolean; read: boolean }>>();
   async function authorize(id: string) {
     const group = await groups.getGroup(id);
     const members = await groups.listMembers(id, undefined, 100);
@@ -149,6 +164,34 @@ export function createFakeChatApi(
     return group;
   }
   return {
+    async acknowledge(id, ids, state) {
+      await authorize(id);
+      for (const message of messages.filter((m) => m.groupId === id && ids.includes(m.id))) {
+        const audience = receipts.get(message.id);
+        const own = audience?.get(groups.getCurrentUser().id);
+        if (!own || !audience) continue;
+        own.delivered = true;
+        if (state === 'read') own.read = true;
+        message.delivered = [...audience.values()].filter((r) => r.delivered).length;
+        message.seen = [...audience.values()].filter((r) => r.read).length;
+      }
+      listeners.forEach((fn) => fn());
+    },
+    async previews(groupIds) {
+      const items: Array<{ groupId: string; message: Message | null }> = [];
+      for (const groupId of groupIds) {
+        try {
+          await authorize(groupId);
+        } catch {
+          continue;
+        }
+        items.push({
+          groupId,
+          message: messages.filter((m) => m.groupId === groupId).at(-1) ?? null,
+        });
+      }
+      return { items };
+    },
     async list(id, before, kind) {
       await authorize(id);
       const all = messages
@@ -156,7 +199,7 @@ export function createFakeChatApi(
         .slice()
         .reverse();
       const offset = before ? all.findIndex((m) => m.id === before) + 1 : 0;
-      const items = all.slice(offset, offset + 30);
+      const items = all.slice(offset, offset + 30).map((message) => ({ ...message }));
       return { items, nextCursor: all.length > offset + 30 ? items.at(-1)!.id : null };
     },
     async send(id, draft) {
@@ -203,6 +246,9 @@ export function createFakeChatApi(
         shared,
         text: draft.text ?? null,
         createdAt: new Date().toISOString(),
+        recipients: 0,
+        delivered: 0,
+        seen: 0,
         voice: draft.audio
           ? {
               mimeType: draft.audio.type,
@@ -212,9 +258,16 @@ export function createFakeChatApi(
           : null,
       };
       messages.push(message);
+      const audience = new Map(
+        (await groups.listMembers(id, undefined, 100)).items
+          .filter((member) => member.userId !== user.id)
+          .map((member) => [member.userId, { delivered: false, read: false }]),
+      );
+      receipts.set(message.id, audience);
+      message.recipients = audience.size;
       if (draft.audio) audio.set(message.id, draft.audio);
       listeners.forEach((fn) => fn());
-      return message;
+      return { ...message };
     },
     async audio(id) {
       const message = messages.find((m) => m.id === id);

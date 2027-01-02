@@ -1,5 +1,5 @@
 import { createRulesClient } from '@kokom/rules';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from '#prisma';
 import { Redis } from 'ioredis';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';

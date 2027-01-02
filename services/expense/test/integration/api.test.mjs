@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from '#prisma';
 import { createApp } from '../../src/app.ts';
 import { expenseApi } from '../../src/http/expense-api.ts';
 import { createAccess } from '../../src/integrations/access.ts';

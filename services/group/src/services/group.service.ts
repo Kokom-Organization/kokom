@@ -11,6 +11,7 @@ export type GroupServiceDependencies = {
   rules: Pick<RulesClient, 'get'>;
   identityClient?: Pick<IdentityClient, 'getUsers'>;
   now?: () => Date;
+  directMembers?: (id: string) => Promise<string[]>;
 };
 
 export function createGroupService(deps: GroupServiceDependencies) {
@@ -206,6 +207,10 @@ export function createGroupService(deps: GroupServiceDependencies) {
 
     async isMember(groupId: string, userId: string): Promise<{ isMember: boolean; role: string }> {
       const group = await deps.groupRepo.findGroupById(groupId);
+      if (!group && deps.directMembers) {
+        const member = (await deps.directMembers(groupId)).includes(userId);
+        return { isMember: member, role: member ? 'MEMBER' : '' };
+      }
       if (!group || group.disbandedAt) {
         return { isMember: false, role: '' };
       }
@@ -220,6 +225,9 @@ export function createGroupService(deps: GroupServiceDependencies) {
     ): Promise<{ members: CachedMember[] }> {
       const group = await deps.groupRepo.findGroupById(groupId);
       if (!group) {
+        const ids = await deps.directMembers?.(groupId);
+        if (ids?.includes(callerUserId))
+          return { members: ids.map((userId) => ({ userId, role: 'MEMBER' })) };
         throw new AppError('NOT_FOUND', 'Group not found');
       }
       const members = await loadCachedMembers(groupId);

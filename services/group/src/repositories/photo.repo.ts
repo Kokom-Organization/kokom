@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '#prisma';
 import { AppError, type PaginationInput } from '../adapters/common.ts';
 
 export type PhotoRecord = {
