@@ -34,6 +34,8 @@ export interface MemberPositionDto {
   lat: number;
   lng: number;
   lastUpdated: string;
+  startedAt: string;
+  expiresAt: string;
 }
 
 export interface PinDto {

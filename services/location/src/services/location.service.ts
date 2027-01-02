@@ -222,6 +222,8 @@ export function createLocationService(
           lat: share.lastLat!,
           lng: share.lastLng!,
           lastUpdated: share.lastAt!.toISOString(),
+          startedAt: share.startedAt.toISOString(),
+          expiresAt: share.expiresAt.toISOString(),
         })),
         nextCursor: page.nextCursor,
       };

@@ -44,6 +44,9 @@ test('share lifecycle: start, validate coords, update, list, stop clears positio
   await api.updatePosition(groupId, { lat: 15.5512, lng: 73.7544 });
   const withAlice = await api.listPositions(groupId);
   assert.ok(withAlice.items.some((pos) => pos.userId === DUMMY_USER_IDS.alice));
+  const alice = withAlice.items.find((pos) => pos.userId === DUMMY_USER_IDS.alice);
+  assert.equal(alice.startedAt, windowInfo.startedAt);
+  assert.equal(alice.expiresAt, windowInfo.expiresAt);
 
   // Stopping removes Alice immediately.
   await api.stopSharing(groupId);

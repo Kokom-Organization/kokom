@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useGroupApi } from '../../groups/context.tsx';
 import { LocationErrorBanner } from '../components/LocationErrorBanner.tsx';
 import { LocationMap } from '../components/LocationMap.tsx';
 import { useLocationApi } from '../context.tsx';
+import { useLiveLocation } from '../useLiveLocation.ts';
 
 function getPosition(): Promise<GeolocationPosition> {
   return new Promise((resolve, reject) => {
@@ -38,7 +39,6 @@ export function LocationMapPage({
   const api = useLocationApi();
   const groups = useGroupApi();
   const client = useQueryClient();
-  const lastSent = useRef(0);
   const [duration, setDuration] = useState('30');
   const [pinDropMode, setPinDropMode] = useState(false);
   const [draft, setDraft] = useState<{ lat: number; lng: number } | null>(null);
@@ -81,55 +81,8 @@ export function LocationMapPage({
   });
   const refresh = () => client.invalidateQueries({ queryKey: ['location', groupId] });
   const expiresAt = share.data?.expiresAt;
-  useEffect(() => {
-    if (readOnly || !expiresAt || Date.parse(expiresAt) <= Date.now() || !navigator.geolocation)
-      return;
-    let disposed = false;
-    let sending = false;
-    const watcher = navigator.geolocation.watchPosition(
-      async ({ coords }) => {
-        if (
-          disposed ||
-          sending ||
-          Date.now() >= Date.parse(expiresAt) ||
-          Date.now() - lastSent.current < 1100
-        )
-          return;
-        lastSent.current = Date.now();
-        sending = true;
-        try {
-          await api.updatePosition(groupId, { lat: coords.latitude, lng: coords.longitude });
-          if (!disposed) {
-            setGpsError(null);
-            await client.invalidateQueries({ queryKey: ['location', groupId, 'positions'] });
-          }
-        } catch (error) {
-          if (!disposed) setGpsError(error);
-        } finally {
-          sending = false;
-        }
-      },
-      () => {
-        if (!disposed)
-          setGpsError(
-            new Error('Location updates paused. Check your browser location permission.'),
-          );
-      },
-      { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 },
-    );
-    const timer = window.setTimeout(
-      () => {
-        navigator.geolocation.clearWatch(watcher);
-        void client.invalidateQueries({ queryKey: shareKey });
-      },
-      Math.max(0, Date.parse(expiresAt) - Date.now()),
-    );
-    return () => {
-      disposed = true;
-      navigator.geolocation.clearWatch(watcher);
-      window.clearTimeout(timer);
-    };
-  }, [api, groupId, expiresAt, currentUserId, client, readOnly]);
+  const broadcastError = useLiveLocation(groupId, currentUserId, expiresAt, !readOnly);
+
   useEffect(() => {
     setMapCenter(null);
     setDraft(null);
@@ -143,7 +96,6 @@ export function LocationMapPage({
       const { coords } = await getPosition();
       const window = await api.startSharing(groupId, Number(duration));
       setMapCenter([coords.latitude, coords.longitude]);
-      lastSent.current = Date.now();
       await api.updatePosition(groupId, { lat: coords.latitude, lng: coords.longitude });
       client.setQueryData(shareKey, window);
     },
@@ -237,6 +189,7 @@ export function LocationMapPage({
       <LocationErrorBanner
         error={
           gpsError ||
+          broadcastError ||
           start.error ||
           stop.error ||
           locate.error ||
@@ -269,8 +222,8 @@ export function LocationMapPage({
             </span>
           </div>
           <p className="kl-muted">
-            Only group members can see your position. Updates run while this map is open and stop at
-            the selected time. You can stop sharing at any time.
+            Only group members can see your position. Updates run while this map or chat is open and
+            stop at the selected time. You can stop sharing at any time.
           </p>
           <div className="kl-row">
             <label className="kl-field">
@@ -280,6 +233,7 @@ export function LocationMapPage({
                 <option value="30">30 minutes</option>
                 <option value="60">1 hour</option>
                 <option value="120">2 hours</option>
+                <option value="480">8 hours</option>
               </select>
             </label>
             <button

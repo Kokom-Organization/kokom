@@ -5,6 +5,57 @@ const id = '10000000-0000-4000-8000-000000000001';
 const conversations = (page) => page.getByRole('complementary', { name: 'Conversations' });
 const groupLink = (page) => conversations(page).getByRole('link').filter({ hasText: group });
 
+test('shared locations render a live map card and stopping removes the sender position', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 15.55, longitude: 73.75 });
+  await page.addInitScript(() => {
+    const gps = navigator.geolocation;
+    const watch = gps.watchPosition.bind(gps);
+    const clear = gps.clearWatch.bind(gps);
+    window.activeLocationWatches = new Set();
+    gps.watchPosition = (...args) => {
+      const watcher = watch(...args);
+      window.activeLocationWatches.add(watcher);
+      return watcher;
+    };
+    gps.clearWatch = (watcher) => {
+      window.activeLocationWatches.delete(watcher);
+      clear(watcher);
+    };
+  });
+  await page.goto(`/groups/${id}?attach=location`);
+  const dialog = page.getByRole('dialog', { name: 'Share location', exact: true });
+  await dialog.getByRole('combobox', { name: 'Share for', exact: true }).selectOption('480');
+  await dialog.getByRole('button', { name: 'Share my location', exact: true }).click();
+  await expect(dialog.getByRole('status')).toContainText('Your location is now shared');
+  await dialog.getByRole('button', { name: 'Send location to chat', exact: true }).click();
+  const card = page.getByRole('article', { name: 'Shared location card' });
+  await expect(card).toBeVisible();
+  await expect(card).toContainText('Live location · 8 hours');
+  await expect(card.locator('.leaflet-container')).toBeVisible();
+  await expect(card.getByLabel("Alice's location")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.activeLocationWatches.size)).toBe(1);
+  await page.getByRole('button', { name: 'Attach to chat', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Location', exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.activeLocationWatches.size)).toBe(1);
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.screenshot({ path: '../../.local/shared-location-card.png' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(() => document.querySelector('.ws-app').scrollWidth <= innerWidth),
+  ).toBe(true);
+  await card.getByRole('button', { name: 'Stop sharing', exact: true }).click();
+  await expect(card).toContainText('Location sharing ended');
+  await expect(card.getByRole('status')).toHaveText('Location sharing stopped.');
+  await expect(card.locator('.leaflet-container')).toHaveCount(0);
+  await expect(card.getByRole('button', { name: 'Stop sharing', exact: true })).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.activeLocationWatches.size)).toBe(0);
+});
+
 test('call history shows only the group and joined, started, duration details', async ({
   page,
 }) => {

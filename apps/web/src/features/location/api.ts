@@ -168,6 +168,8 @@ export function createFakeLocationApi(options: FakeLocationApiOptions): Location
           lat: entry.lastLat!,
           lng: entry.lastLng!,
           lastUpdated: entry.lastAt!,
+          startedAt: entry.startedAt,
+          expiresAt: entry.expiresAt,
         }));
       return { items, nextCursor: null };
     },

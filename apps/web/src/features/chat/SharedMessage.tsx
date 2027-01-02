@@ -5,6 +5,7 @@ import { Icon } from '../../ui/Icon.tsx';
 import { useGroupApi } from '../groups/context.tsx';
 import { money } from '../expenses/money.ts';
 import type { Message } from './api.tsx';
+import { LocationMessage } from './LocationMessage.tsx';
 
 export function SharedPhoto({ message }: { message: Message }) {
   const groups = useGroupApi();
@@ -80,6 +81,7 @@ export function SharedPhoto({ message }: { message: Message }) {
 
 export function SharedMessage({ message }: { message: Message }) {
   if (message.type === 'PHOTO') return <SharedPhoto message={message} />;
+  if (message.type === 'LOCATION') return <LocationMessage message={message} />;
   const shared = message.shared;
   if (!shared) return <p>Shared item unavailable.</p>;
   const href =
@@ -112,9 +114,6 @@ export function SharedMessage({ message }: { message: Message }) {
         )}
         {message.type === 'EVENT' && shared.startsAt && (
           <span>{new Date(shared.startsAt).toLocaleString()}</span>
-        )}
-        {message.type === 'LOCATION' && (
-          <span>Open the map for current sharing. Locations expire.</span>
         )}
         <em>
           {message.type === 'EXPENSE'

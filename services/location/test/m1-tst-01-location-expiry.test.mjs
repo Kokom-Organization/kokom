@@ -23,8 +23,16 @@ test('M1-TST-01 location shares and pins expire cleanly and reject stale updates
   });
 
   // Start 10-minute share, send position, create 5-minute and 20-minute pins.
-  await service.startSharing({ groupId: GROUP_ID, userId: ALICE_ID, durationMinutes: 10 });
+  const window = await service.startSharing({
+    groupId: GROUP_ID,
+    userId: ALICE_ID,
+    durationMinutes: 10,
+  });
   await service.updatePosition({ groupId: GROUP_ID, userId: ALICE_ID, lat: 15.55, lng: 73.75 });
+  const position = (await service.listPositions({ groupId: GROUP_ID, userId: ALICE_ID, limit: 20 }))
+    .items[0];
+  assert.equal(position.startedAt, window.startedAt);
+  assert.equal(position.expiresAt, window.expiresAt);
   await service.createPin({
     groupId: GROUP_ID,
     userId: ALICE_ID,
